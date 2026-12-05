@@ -27,7 +27,7 @@ type Config struct {
 	Format Format            `toml:"format"`
 }
 
-func Load(explicitPath ...string) (Config, string) {
+func Load(explicitPath string) (Config, error) {
 	cfg := Config{
 		Colors: map[string]string{
 			"default":     "#FF3333",
@@ -57,27 +57,22 @@ func Load(explicitPath ...string) (Config, string) {
 		},
 	}
 
-	var configPath string
-
-	if len(explicitPath) > 0 && explicitPath[0] != "" {
-		configPath = explicitPath[0]
-	} else {
-		configPath = resolveConfigPath()
+	path := explicitPath
+	if path == "" {
+		path = resolveConfigPath()
 	}
 
-	file, err := os.ReadFile(configPath)
+	file, err := os.ReadFile(path)
 	if err != nil {
-		if len(explicitPath) > 0 && explicitPath[0] != "" {
-			fmt.Fprintf(os.Stderr, "Warning: specified config %s not found\n", configPath)
+		if explicitPath == "" && os.IsNotExist(err) {
+			return cfg, nil
 		}
-		return cfg, configPath
+		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
-
 	if err := toml.Unmarshal(file, &cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to parse %s: %v\n", configPath, err)
+		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
 	}
-
-	return cfg, configPath
+	return cfg, nil
 }
 
 func resolveConfigPath() string {

@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fatih/color"
-
 	"git-branch-grouper-plugin/internal/config"
 	"git-branch-grouper-plugin/internal/model"
 )
@@ -15,6 +13,7 @@ import (
 func makeNode(name string, isActive bool, children ...*model.Node) *model.Node {
 	n := model.NewNode(name)
 	n.IsActive = isActive
+	n.IsBranch = len(children) == 0
 	for _, c := range children {
 		n.Children[c.Name] = c
 		n.SubKeys = append(n.SubKeys, c.Name)
@@ -112,7 +111,9 @@ func TestPrintResultsWithHexColor(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, true)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if !strings.Contains(output, "feat/") {
@@ -133,7 +134,9 @@ func TestPrintResultsWith256Color(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, true)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if !strings.Contains(output, "fix/") {
@@ -154,7 +157,9 @@ func TestPrintResultsDefaultFormat(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, defaultConfig(), false)
+		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if !strings.Contains(output, "[default]") {
@@ -187,7 +192,9 @@ func TestPrintResultsGroupPrefixOnlyForSpecialGroups(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, false)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if !strings.Contains(output, "(default)") {
@@ -217,7 +224,9 @@ func TestPrintResultsCustomIndent(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, true)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if !strings.Contains(output, "\tauth") {
@@ -236,7 +245,9 @@ func TestPrintResultsCustomMarker(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, false)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if !strings.Contains(output, "> main") {
@@ -258,7 +269,9 @@ func TestPrintResultsNoBlankLinesWithoutSparse(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, defaultConfig(), false)
+		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	output = strings.TrimRight(output, "\n")
@@ -289,7 +302,9 @@ func TestPrintResultsBlankLinesWithSparse(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, false)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	output = strings.TrimRight(output, "\n")
@@ -306,35 +321,7 @@ func TestPrintResultsBlankLinesWithSparse(t *testing.T) {
 	}
 }
 
-func TestPrintResultsWithFilter(t *testing.T) {
-	data := model.BranchData{
-		MainGroups: map[string]*model.Node{
-			"feat": makeNode("feat", false, makeNode("auth", false)),
-		},
-		DefaultBranches: []string{"main"},
-		OtherBranches:   []string{"misc"},
-	}
-
-	output := capture(func(w io.Writer) {
-		PrintResults(w, data, defaultConfig(), true)
-	})
-
-	if strings.Contains(output, "[default]") {
-		t.Error("should not contain [default] when filter is active")
-	}
-	if strings.Contains(output, "[other]") {
-		t.Error("should not contain [other] when filter is active")
-	}
-	if !strings.Contains(output, "feat/") {
-		t.Error("should contain feat/ even with filter")
-	}
-}
-
 func TestPrintResultsNoColorMode(t *testing.T) {
-	old := color.NoColor
-	color.NoColor = true
-	defer func() { color.NoColor = old }()
-
 	cfg := defaultConfig()
 	cfg.Groups["feat"] = "red"
 
@@ -347,7 +334,9 @@ func TestPrintResultsNoColorMode(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, cfg, false)
+		if err := PrintTree(w, data, cfg, false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if strings.Contains(output, "\x1b[") {
@@ -374,7 +363,9 @@ func TestPrintResultsEmptyOtherGroupHidden(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		PrintResults(w, data, defaultConfig(), false)
+		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	if strings.Contains(output, "other") {

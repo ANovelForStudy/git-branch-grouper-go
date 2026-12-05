@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -136,10 +137,9 @@ branch_marker = "+"
 		t.Fatal(err)
 	}
 
-	cfg, returned := Load(cfgPath)
-
-	if returned != cfgPath {
-		t.Errorf("returned path = %q, want %q", returned, cfgPath)
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if cfg.Format.BranchMarker != "+" {
 		t.Errorf("BranchMarker = %q, want %q", cfg.Format.BranchMarker, "+")
@@ -147,20 +147,17 @@ branch_marker = "+"
 }
 
 func TestLoadWithExplicitPathNotFound(t *testing.T) {
-	cfg, returned := Load("/nonexistent/config.toml")
-
-	if returned != "/nonexistent/config.toml" {
-		t.Errorf("returned path = %q, want /nonexistent/config.toml", returned)
-	}
-	if cfg.Format.BranchMarker != "*" {
-		t.Errorf("BranchMarker should be default '*', got %q", cfg.Format.BranchMarker)
+	if _, err := Load(filepath.Join(t.TempDir(), "missing.toml")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected a missing config error, got %v", err)
 	}
 }
 
-func TestLoadWithEmptyExplicitPath(t *testing.T) {
-	cfg, _ := Load("")
-
-	if cfg.Format.BranchMarker != "*" {
-		t.Errorf("BranchMarker should be default '*', got %q", cfg.Format.BranchMarker)
+func TestLoadRejectsMalformedConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "invalid.toml")
+	if err := os.WriteFile(path, []byte("[format"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("expected a parse error")
 	}
 }

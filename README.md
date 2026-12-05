@@ -25,14 +25,14 @@ A fast, colorized CLI tool that displays git branches grouped by prefix with hie
 | **Active Branch Star** | The current branch is marked with a `*` prefix |
 | **Sparse Mode** | Add blank lines between groups for visual separation (`-s`) |
 | **Custom Colors** | Named ANSI, 256-color, and hex (`#RRGGBB`) per group via TOML |
-| **No-Color Mode** | `--no-color` flag or `NO_COLOR` env var disables all color output |
+| **No-Color Mode** | `--no-color` disables colors. `NO_COLOR` controls automatic color. |
 | **Custom Config** | `--config` flag for explicit config file path (CI/CD, alternate configs) |
 | **Default Branch Detection** | `main`, `master`, `develop` are automatically categorized |
 
 
 ### Download
 
-Pre-built binaries are available for **Windows**, **Linux**, and **macOS** on the [Releases](https://github.com/ANovelForStudy/GitBranchGrouper/releases) page.
+Pre-built binaries are available for **Windows**, **Linux**, and **macOS** on the [Releases](https://github.com/ANovelForStudy/git-branch-grouper-go/releases) page.
 
 | Platform | Architecture | Archive |
 |---|---|---|
@@ -58,11 +58,11 @@ Move-Item git-branch-grouper.exe C:\Windows\System32\
 
 ### Build from Source
 
-Requires [Go 1.22+](https://go.dev/dl/) installed.
+Requires [Go 1.26.2+](https://go.dev/dl/) installed.
 
 ```bash
-git clone https://github.com/ANovelForStudy/GitBranchGrouper.git
-cd GitBranchGrouper
+git clone https://github.com/ANovelForStudy/git-branch-grouper-go.git
+cd git-branch-grouper-go
 go build -o git-branch-grouper ./cmd/git-branch-grouper
 ./git-branch-grouper
 ```
@@ -78,9 +78,12 @@ git-branch-grouper [flags]
 
 | Flag | Short | Description |
 |---|---|---|
-| `--include` | `-i` | Comma-separated list of groups or sub-paths to show |
-| `--exclude` | `-e` | Comma-separated list of groups or sub-paths to hide |
-| `--sparse` | `-s` | Add blank line between groups |
+| `--include` | `-i` | Include branch names or subtrees (repeatable, comma-separated) |
+| `--exclude` | `-e` | Exclude branches or subtrees after inclusions (repeatable, comma-separated) |
+| `--repo PATH` | | Repository or a directory inside it (default `.`) |
+| `--format FORMAT` | | `tree` (default), `plain`, or `json` |
+| `--sparse` | `-s` | Separate tree groups with a blank line. Use `--sparse=false` to override sparse mode from config. |
+| `--color MODE` | | `auto` (default), `always`, or `never` |
 | `--no-color` | `-n` | Disable colored output |
 | `--config` | | Path to config file |
 | `--version` | `-v` | Print version and exit |
@@ -90,7 +93,33 @@ git-branch-grouper [flags]
 
 | Variable | Description |
 |---|---|
-| `NO_COLOR` | Set to any non-empty value to disable color output ([no-color.org](https://no-color.org/)) |
+| `NO_COLOR` | A non-empty value disables colors in `auto` mode |
+
+#### Filtering
+
+Filters are case-sensitive and match complete path segments. An inclusion such as
+`-i feat/auth` selects that subtree. Use `-i main` for the exact branch name,
+`-i "[default]"` for `main`, `master`, and `develop` together, or
+`-i "[other]"` for all remaining branches without a slash. An unqualified name
+can select both a branch with that exact name and a subtree rooted at that name.
+Escape a literal comma in a branch name as `\,` in a quoted filter argument.
+
+Multiple inclusions are combined, and exclusions are then applied to the result.
+For example, `-i feat -i "[default]" -e feat/legacy -e master` keeps the selected
+groups and removes the `feat/legacy` subtree and the `master` branch.
+With exclusions alone, all branches are eligible.
+
+#### Output formats
+
+- `tree` shows nonempty groups and marks the active branch. Colors are automatic
+  for terminal output. Use `--color always` to force ANSI in redirected tree output,
+  or `--no-color` to disable colors regardless of the color mode.
+- `plain` writes full branch names, one per line, in lexicographic order.
+- `json` writes a sorted array of objects with `name` and `active` fields.
+
+An empty result exits successfully. Tree and plain output are empty and JSON
+returns `[]`. Results go to stdout and errors go to stderr. Exit status `2`
+means invalid command-line arguments and `1` means an operational error.
 
 #### Examples
 
@@ -112,6 +141,12 @@ git-branch-grouper -i backup/v1,feat
 Display with blank lines between groups:
 ```bash
 git-branch-grouper -s
+```
+
+Read branch names from another repository in a script:
+
+```bash
+git-branch-grouper --repo ../another-project --format json
 ```
 
 Use a custom config file:
@@ -145,6 +180,8 @@ Config is loaded from the first path found, or explicitly via `--config`:
 2. `$XDG_CONFIG_HOME/git-branch-grouper/config.toml`
 3. `~/.config/git-branch-grouper/config.toml`
 4. `<binary-dir>/config.toml`
+
+An unreadable explicit path or invalid TOML produces an error.
 
 #### Config File Reference
 
@@ -225,6 +262,7 @@ Named ANSI colors: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`,
 │   │   └── filter_test.go           # Filter unit tests
 │   └── display/
 │       ├── display.go               # Terminal output and color rendering
+│       ├── list.go                  # Plain and JSON output
 │       └── display_test.go          # Display unit tests
 ├── config.toml                      # Default color and group configuration
 ├── justfile                         # Development recipes (build, test, lint, release)
@@ -261,10 +299,11 @@ just --list              # Show all available recipes
 
 ### How It Works
 
-1. Opens the git repository in the current working directory
+1. Finds the Git repository starting at the working directory or the path passed to --repo
 2. Collects all branches and builds a hierarchical tree based on `/` separators
 3. Applies include/exclude filters if specified via flags
-4. Renders the tree to the terminal with color-coded groups and active branch highlighting
+4. Renders the branch tree, a plain list, or JSON according to the selected format
+
 
 
 ### Running Tests
@@ -273,6 +312,10 @@ just --list              # Show all available recipes
 go test ./...
 ```
 
+
+Pull requests run the test suite, static checks, and a build on Windows, Linux,
+and macOS. The Windows suite also runs the CLI inside a pseudo console with a
+timeout. Its fixture covers 1,000 packed branches and 256 overlapping exclusions.
 
 ### Dependencies
 

@@ -1,11 +1,13 @@
 package display
 
 import (
+	"bufio"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/fatih/color"
 
@@ -13,107 +15,107 @@ import (
 	"git-branch-grouper-plugin/internal/model"
 )
 
-const ansiForeground = 38
-
-func PrintResults(w io.Writer, data model.BranchData, cfg config.Config, hasFilter bool) {
-	starColorStr := cfg.Colors["active_star"]
-	marker := cfg.Format.BranchMarker + " "
-
-	if !hasFilter {
-		defaultColorStr := cfg.Colors["default"]
-		title := strings.ReplaceAll(cfg.Format.GroupPrefix, "{group}", "default")
-		printSimpleGroup(w, title, data.DefaultBranches, defaultColorStr, starColorStr, marker, cfg.Format.Indent, cfg.Main.Sparse)
-	}
-
-	groupNames := make([]string, 0, len(data.MainGroups))
-	for name := range data.MainGroups {
-		groupNames = append(groupNames, name)
-	}
-	sort.Strings(groupNames)
-
-	for _, groupName := range groupNames {
-		groupColorStr := cfg.Groups[groupName]
-		if groupColorStr == "" {
-			groupColorStr = "cyan"
+func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bool) error {
+	out := bufio.NewWriter(w)
+	paint := func(name string) *color.Color {
+		c := getColorPrinter(name)
+		if colored {
+			c.EnableColor()
+		} else {
+			c.DisableColor()
 		}
-
-		title := groupName + "/"
-		titleColor := getColorPrinter(groupColorStr)
-		_, _ = titleColor.Fprintln(w, title)
-
-		rootNode := data.MainGroups[groupName]
-		sort.Strings(rootNode.SubKeys)
-		for _, subKey := range rootNode.SubKeys {
-			printNode(w, rootNode.Children[subKey], 1, groupColorStr, starColorStr, marker, cfg.Format.Indent, cfg)
+		return c
+	}
+	marker := ""
+	if cfg.Format.BranchMarker != "" {
+		marker = paint(cfg.Colors["active_star"]).Sprint(terminalText(cfg.Format.BranchMarker) + " ")
+	}
+	groups := 0
+	separate := func() {
+		if cfg.Main.Sparse && groups > 0 {
+			fmt.Fprintln(out)
 		}
-
-		if cfg.Main.Sparse {
-			_, _ = fmt.Fprintln(w)
+		groups++
+	}
+	simple := func(group string, branches []string) {
+		if len(branches) > 0 {
+			separate()
+			title := strings.ReplaceAll(cfg.Format.GroupPrefix, "{group}", group)
+			fmt.Fprintln(out, paint(cfg.Colors[group]).Sprint(terminalText(title)))
+			printSimple(out, branches, marker, cfg.Format.Indent)
 		}
 	}
 
-	if !hasFilter && len(data.OtherBranches) > 0 {
-		otherColorStr := cfg.Colors["other"]
-		title := strings.ReplaceAll(cfg.Format.GroupPrefix, "{group}", "other")
-		printSimpleGroup(w, title, data.OtherBranches, otherColorStr, starColorStr, marker, cfg.Format.Indent, cfg.Main.Sparse)
+	simple("default", data.DefaultBranches)
+	keys := make([]string, 0, len(data.MainGroups))
+	for key := range data.MainGroups {
+		keys = append(keys, key)
 	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		groupColor := cfg.Groups[key]
+		if groupColor == "" {
+			groupColor = "cyan"
+		}
+		separate()
+		fmt.Fprintln(out, paint(groupColor).Sprint(terminalText(key)+"/"))
+		root := data.MainGroups[key]
+		for _, child := range sortedKeys(root) {
+			printNode(out, root.Children[child], 1, groupColor, marker, cfg, paint)
+		}
+	}
+	simple("other", data.OtherBranches)
+	return out.Flush()
 }
 
-func printNode(w io.Writer, node *model.Node, level int, parentColorStr string, starColorStr string, marker string, indent string, cfg config.Config) {
-	tabulation := strings.Repeat(indent, level)
-	starColor := getColorPrinter(starColorStr)
-
-	nodeColorStr := cfg.Groups[node.Name]
-	if nodeColorStr == "" {
-		nodeColorStr = parentColorStr
+func printNode(out *bufio.Writer, node *model.Node, depth int, parentColor, marker string, cfg config.Config, paint func(string) *color.Color) {
+	indent := strings.Repeat(cfg.Format.Indent, depth)
+	nodeColor := cfg.Groups[node.Name]
+	if nodeColor == "" {
+		nodeColor = parentColor
 	}
-	nodeColor := getColorPrinter(nodeColorStr)
-
-	if len(node.Children) == 0 {
+	c := paint(nodeColor)
+	if node.IsBranch {
+		active := ""
 		if node.IsActive {
-			_, _ = fmt.Fprint(w, tabulation)
-			_, _ = starColor.Fprint(w, marker)
-			_, _ = nodeColor.Fprintln(w, node.Name)
-		} else {
-			_, _ = nodeColor.Fprintln(w, tabulation+node.Name)
+			active = marker
 		}
-		return
+		fmt.Fprintln(out, indent+active+c.Sprint(terminalText(node.Name)))
 	}
-
-	if node.IsActive {
-		_, _ = fmt.Fprint(w, tabulation)
-		_, _ = starColor.Fprint(w, marker)
-		_, _ = nodeColor.Fprintln(w, node.Name+"/")
-	} else {
-		_, _ = nodeColor.Fprintln(w, tabulation+node.Name+"/")
-	}
-
-	sort.Strings(node.SubKeys)
-	for _, subKey := range node.SubKeys {
-		printNode(w, node.Children[subKey], level+1, nodeColorStr, starColorStr, marker, indent, cfg)
+	if len(node.Children) > 0 {
+		fmt.Fprintln(out, indent+c.Sprint(terminalText(node.Name)+"/"))
+		for _, child := range sortedKeys(node) {
+			printNode(out, node.Children[child], depth+1, nodeColor, marker, cfg, paint)
+		}
 	}
 }
 
-func printSimpleGroup(w io.Writer, title string, branches []string, titleColorStr string, starColorStr string, marker string, indent string, sparse bool) {
-	titleColor := getColorPrinter(titleColorStr)
-	_, _ = titleColor.Fprintln(w, title)
-
-	starColor := getColorPrinter(starColorStr)
-
-	sort.Strings(branches)
-	for _, branch := range branches {
-		if strings.HasPrefix(branch, "* ") {
-			_, _ = fmt.Fprint(w, indent)
-			_, _ = starColor.Fprint(w, marker)
-			_, _ = fmt.Fprintln(w, strings.TrimPrefix(branch, "* "))
-		} else {
-			_, _ = fmt.Fprintln(w, indent, branch)
+func printSimple(out *bufio.Writer, branches []string, marker, indent string) {
+	names := slices.Clone(branches)
+	slices.SortFunc(names, func(a, b string) int {
+		return strings.Compare(strings.TrimPrefix(a, "* "), strings.TrimPrefix(b, "* "))
+	})
+	for _, text := range names {
+		name, active := strings.CutPrefix(text, "* ")
+		prefix := indent
+		if active {
+			prefix += marker
 		}
+		fmt.Fprintln(out, prefix+terminalText(name))
 	}
+}
 
-	if sparse {
-		_, _ = fmt.Fprintln(w)
+func sortedKeys(node *model.Node) []string {
+	keys := slices.Clone(node.SubKeys)
+	slices.Sort(keys)
+	return keys
+}
+
+func terminalText(name string) string {
+	if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return strconv.Quote(name)
 	}
+	return name
 }
 
 func getColorPrinter(colorName string) *color.Color {
@@ -166,7 +168,7 @@ func parseExtendedColor(s string) *color.Color {
 	}
 
 	if code, err := strconv.Atoi(s); err == nil && code >= 0 && code <= 255 {
-		return color.New(color.Attribute(ansiForeground), color.Attribute(5), color.Attribute(code))
+		return color.New(color.Attribute(38), color.Attribute(5), color.Attribute(code))
 	}
 
 	return color.New(color.FgWhite)
