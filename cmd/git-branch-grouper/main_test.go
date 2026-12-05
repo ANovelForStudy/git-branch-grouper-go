@@ -175,3 +175,42 @@ func TestCLIColorModes(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIConfigDiscoveryAndDiagnostics(t *testing.T) {
+	repo := branchFixture(t, 1)
+	caller := t.TempDir()
+	t.Chdir(caller)
+	t.Setenv("XDG_CONFIG_HOME", caller)
+	t.Setenv("HOME", caller)
+	t.Setenv("USERPROFILE", caller)
+	t.Setenv("APPDATA", caller)
+	if err := os.WriteFile("config.toml", []byte("[unrelated"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, diagnostics bytes.Buffer
+	args := []string{"--repo", repo, "--format", "json", "-i", "backup/", "--debug"}
+	status := run(args, &out, &diagnostics)
+	if status != 0 || out.String() != "[{\"name\":\"backup/v2/branch-0000\",\"active\":true}]\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", status, &out, &diagnostics)
+	}
+	if !strings.Contains(diagnostics.String(), "starting read branches") ||
+		!strings.Contains(diagnostics.String(), "finished write output") {
+		t.Fatalf("missing phase diagnostics: %q", &diagnostics)
+	}
+	if err := os.WriteFile("git-branch-grouper.toml", []byte("[malformed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	diagnostics.Reset()
+	if status := run(args, &out, &diagnostics); status != 1 || out.Len() != 0 || !strings.Contains(diagnostics.String(), "parse config") {
+		t.Fatalf("expected a config error, got exit %d, stdout %q, stderr %q", status, &out, &diagnostics)
+	}
+	out.Reset()
+	diagnostics.Reset()
+	if status := run(append(args, "--no-config"), &out, &diagnostics); status != 0 {
+		t.Fatalf("expected --no-config to bypass discovery, got exit %d: %s", status, &diagnostics)
+	}
+	if status := run([]string{"-i", "backup//missing"}, &out, &diagnostics); status != 2 {
+		t.Fatalf("expected usage error for malformed selector, got exit %d", status)
+	}
+}
