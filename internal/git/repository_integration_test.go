@@ -153,7 +153,7 @@ func assertBranchData(t *testing.T, path string, defaults []string, name string,
 		t.Fatalf("unexpected backend %T", repo)
 	}
 
-	data, err := CollectBranches(repo)
+	data, err := CollectBranches(repo, false)
 	if err != nil {
 		t.Fatal(err)
 	}

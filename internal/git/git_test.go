@@ -14,7 +14,7 @@ func TestCollectBranches_HEADStatesAndExactBranchNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := CollectBranches(repo)
+	data, err := CollectBranches(repo, false)
 	if err != nil || len(data) != 0 {
 		t.Fatalf("unborn HEAD: got %+v, err %v", data, err)
 	}
@@ -33,7 +33,7 @@ func TestCollectBranches_HEADStatesAndExactBranchNames(t *testing.T) {
 		}
 	}
 
-	data, err = CollectBranches(repo)
+	data, err = CollectBranches(repo, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestCollectBranches_HEADStatesAndExactBranchNames(t *testing.T) {
 	if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.HEAD, hash)); err != nil {
 		t.Fatal(err)
 	}
-	data, err = CollectBranches(repo)
+	data, err = CollectBranches(repo, false)
 	if err != nil {
 		t.Fatal(err)
 	}

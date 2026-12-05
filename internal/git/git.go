@@ -42,26 +42,37 @@ func OpenRepo(path string) (Repository, error) {
 	return repo, nil
 }
 
-func CollectBranches(repo Repository) ([]model.Branch, error) {
+func CollectBranches(repo Repository, remote bool) ([]model.Branch, error) {
 	var activeName plumbing.ReferenceName
-	head, err := repo.Head()
-	switch {
-	case err == nil:
-		activeName = head.Name()
-	case errors.Is(err, plumbing.ErrReferenceNotFound):
-		// An unborn HEAD has no branch reference yet.
-	default:
-		return nil, fmt.Errorf("read HEAD: %w", err)
+	var refs storer.ReferenceIter
+	var err error
+	prefix := "refs/heads/"
+	if remote {
+		prefix = "refs/remotes/"
+		refs, err = repo.References()
+	} else {
+		head, headErr := repo.Head()
+		switch {
+		case headErr == nil:
+			activeName = head.Name()
+		case errors.Is(headErr, plumbing.ErrReferenceNotFound):
+			// An unborn HEAD has no branch reference yet.
+		default:
+			return nil, fmt.Errorf("read HEAD: %w", headErr)
+		}
+		refs, err = repo.Branches()
 	}
-
-	refs, err := repo.Branches()
 	if err != nil {
 		return nil, fmt.Errorf("list branches: %w", err)
 	}
+
 	var branches []model.Branch
-	err = refs.ForEach(func(branch *plumbing.Reference) error {
-		refName := branch.Name()
-		name := strings.TrimPrefix(string(refName), "refs/heads/")
+	err = refs.ForEach(func(ref *plumbing.Reference) error {
+		refName := ref.Name()
+		name, match := strings.CutPrefix(string(refName), prefix)
+		if !match || (remote && ref.Type() == plumbing.SymbolicReference) {
+			return nil
+		}
 		branches = append(branches, model.Branch{
 			Name: name, Active: refName == activeName, Group: model.GroupFor(name),
 		})
