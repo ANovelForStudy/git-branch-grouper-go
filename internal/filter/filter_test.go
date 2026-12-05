@@ -204,16 +204,14 @@ func TestFindMatchingChild_PartialPathReturnsIntermediate(t *testing.T) {
 	}
 }
 
-func TestCopySubtree_CreatesDeepCopy(t *testing.T) {
+func TestCopyFilteredSubtree_CreatesDeepCopy(t *testing.T) {
 	src := testNode("a",
 		testNode("b",
 			leaf("c"),
 		),
 		leaf("d"),
 	)
-	dst := model.NewNode("root")
-
-	copySubtree(dst, src)
+	dst := copyFilteredSubtree(src, nil)
 
 	if len(dst.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(dst.Children))
@@ -226,15 +224,13 @@ func TestCopySubtree_CreatesDeepCopy(t *testing.T) {
 	}
 }
 
-func TestCopySubtree_PreservesOrder(t *testing.T) {
+func TestCopyFilteredSubtree_PreservesOrder(t *testing.T) {
 	src := testNode("root",
 		leaf("c"),
 		leaf("a"),
 		leaf("b"),
 	)
-	dst := model.NewNode("dst")
-
-	copySubtree(dst, src)
+	dst := copyFilteredSubtree(src, nil)
 
 	if len(dst.SubKeys) != 3 {
 		t.Fatalf("expected 3 sub-keys, got %d", len(dst.SubKeys))
@@ -579,7 +575,7 @@ func TestApply_DeepSubPathInclude(t *testing.T) {
 	}
 }
 
-func TestApply_ExcludeAndIncludeSameGroup_IncludeWins(t *testing.T) {
+func TestApply_ExcludeAndIncludeSameGroup_ExcludeWins(t *testing.T) {
 	data := branchData(
 		testNode("feat", leaf("f-1")),
 		testNode("fix", leaf("fix-1")),
@@ -588,8 +584,8 @@ func TestApply_ExcludeAndIncludeSameGroup_IncludeWins(t *testing.T) {
 	result := Apply(data, []string{"feat"}, []string{"feat"})
 
 	names := groupNames(result)
-	if len(names) != 1 || names[0] != "feat" {
-		t.Errorf("include should take priority, expected [feat], got %v", names)
+	if len(names) != 0 {
+		t.Errorf("expected no groups, got %v", names)
 	}
 }
 

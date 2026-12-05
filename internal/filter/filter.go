@@ -1,22 +1,25 @@
 package filter
 
 import (
+	"slices"
 	"strings"
 
 	"git-branch-grouper-plugin/internal/model"
 )
 
 func ParsePrefixList(raw string) []string {
-	if raw == "" {
-		return nil
-	}
-	parts := strings.Split(raw, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		trimmed := strings.TrimSpace(p)
-		if trimmed != "" {
-			result = append(result, trimmed)
+	var result []string
+	for raw != "" {
+		item, rest, more := strings.Cut(raw, ",")
+		for more && strings.HasSuffix(item, `\`) {
+			next, remainder, found := strings.Cut(rest, ",")
+			item = strings.TrimSuffix(item, `\`) + "," + next
+			rest, more = remainder, found
 		}
+		if item = strings.Trim(item, " \t\r\n"); item != "" {
+			result = append(result, item)
+		}
+		raw = rest
 	}
 	return result
 }
@@ -33,40 +36,42 @@ func Apply(data model.BranchData, includeList, excludeList []string) model.Branc
 		MainGroups: make(map[string]*model.Node),
 	}
 
-	for groupName, srcNode := range data.MainGroups {
-		inInclude := includeTree[groupName] != nil
-		inExcludeFull := excludeTree[groupName] != nil && len(excludeTree[groupName]) == 0
-
-		if len(includeList) > 0 && !inInclude {
+	for name, source := range data.MainGroups {
+		include, included := includeTree[name]
+		exclude, excluded := excludeTree[name]
+		if (len(includeList) > 0 && !included) || (excluded && len(exclude) == 0) {
 			continue
 		}
 
-		if inExcludeFull && !inInclude {
-			continue
-		}
-
-		hasSubInclude := inInclude && len(includeTree[groupName]) > 0
-		hasSubExclude := excludeTree[groupName] != nil && len(excludeTree[groupName]) > 0
-
-		if hasSubInclude {
-			result := copyIncludedSubtree(srcNode, includeTree[groupName])
-			if len(result.Children) > 0 {
-				filtered.MainGroups[groupName] = result
-			}
-		} else if hasSubExclude {
-			result := copyFilteredSubtree(srcNode, excludeTree[groupName])
-			if len(result.Children) > 0 {
-				filtered.MainGroups[groupName] = result
+		var result *model.Node
+		if len(include) > 0 {
+			result = copyIncludedSubtree(source, include)
+			if len(exclude) > 0 {
+				result = copyFilteredSubtree(result, exclude)
 			}
 		} else {
-			result := model.NewNode(srcNode.Name)
-			result.IsActive = srcNode.IsActive
-			copySubtree(result, srcNode)
-			filtered.MainGroups[groupName] = result
+			result = copyFilteredSubtree(source, exclude)
+		}
+		if len(result.Children) > 0 {
+			filtered.MainGroups[name] = result
 		}
 	}
 
+	filtered.DefaultBranches = filterSimple(data.DefaultBranches, "[default]", includeList, excludeList)
+	filtered.OtherBranches = filterSimple(data.OtherBranches, "[other]", includeList, excludeList)
 	return filtered
+}
+
+func filterSimple(branches []string, group string, include, exclude []string) []string {
+	var matched []string
+	for _, branch := range branches {
+		name := strings.TrimPrefix(branch, "* ")
+		if (len(include) == 0 || slices.Contains(include, group) || slices.Contains(include, name)) &&
+			!slices.Contains(exclude, group) && !slices.Contains(exclude, name) {
+			matched = append(matched, branch)
+		}
+	}
+	return matched
 }
 
 func buildFilterTree(filterList []string) map[string][]string {
@@ -107,13 +112,6 @@ func copyIncludedSubtree(src *model.Node, includePaths []string) *model.Node {
 		}
 	}
 	return result
-}
-
-func copySubtree(dst, src *model.Node) {
-	for _, key := range src.SubKeys {
-		dst.Children[key] = copyFilteredSubtree(src.Children[key], nil)
-		dst.SubKeys = append(dst.SubKeys, key)
-	}
 }
 
 func copyFilteredSubtree(src *model.Node, excludePaths []string) *model.Node {

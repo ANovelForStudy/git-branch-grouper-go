@@ -2,5 +2,6 @@
 
 package display
 
-// PrepareTerminal leaves the terminal mode unchanged on non-Windows systems.
-func PrepareTerminal() func() { return func() {} }
+import "os"
+
+func enableANSI(*os.File) (bool, func()) { return true, func() {} }

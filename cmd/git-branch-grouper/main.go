@@ -3,10 +3,8 @@ package main
 import (
 	"flag"
 	"fmt"
-	"log"
+	"io"
 	"os"
-
-	"github.com/fatih/color"
 
 	"git-branch-grouper-plugin/internal/config"
 	"git-branch-grouper-plugin/internal/display"
@@ -14,106 +12,130 @@ import (
 	"git-branch-grouper-plugin/internal/git"
 )
 
+var version = "dev"
+
 func main() {
-	var includeLong, includeShort string
-	var excludeLong, excludeShort string
-	var sparseLong, sparseShort bool
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
 
-	flag.StringVar(&includeLong, "include", "", "Comma-separated list of groups or sub-paths to show (e.g. feat,backup/v1)")
-	flag.StringVar(&includeShort, "i", "", "Shorthand for --include")
-	flag.StringVar(&excludeLong, "exclude", "", "Comma-separated list of groups or sub-paths to hide (e.g. old,backup/v2)")
-	flag.StringVar(&excludeShort, "e", "", "Shorthand for --exclude")
-	flag.BoolVar(&sparseLong, "sparse", false, "Override config.toml: add blank line between groups")
-	flag.BoolVar(&sparseShort, "s", false, "Shorthand for --sparse")
-	flag.Usage = printUsage
-	flag.Parse()
+func run(args []string, stdout, stderr io.Writer) int {
+	var include, exclude []string
+	var repoPath, configPath, format, colorMode string
+	var sparse, noColor, help, showVersion bool
 
-	mergeFlags := func(long, short string) string {
-		if short != "" {
-			return short
-		}
-		return long
+	flags := flag.NewFlagSet("git-branch-grouper", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	for _, name := range []string{"include", "i"} {
+		flags.Func(name, "Include branches or paths (repeatable)", func(value string) error {
+			include = append(include, filter.ParsePrefixList(value)...)
+			return nil
+		})
+	}
+	for _, name := range []string{"exclude", "e"} {
+		flags.Func(name, "Exclude branches or paths (repeatable)", func(value string) error {
+			exclude = append(exclude, filter.ParsePrefixList(value)...)
+			return nil
+		})
+	}
+	flags.BoolVar(&sparse, "sparse", false, "Separate tree groups with a blank line")
+	flags.BoolVar(&sparse, "s", false, "Shorthand for --sparse")
+	flags.BoolVar(&noColor, "no-color", false, "Disable colors")
+	flags.BoolVar(&noColor, "n", false, "Shorthand for --no-color")
+	flags.BoolVar(&help, "help", false, "Show help")
+	flags.BoolVar(&help, "h", false, "Shorthand for --help")
+	flags.BoolVar(&showVersion, "version", false, "Print version")
+	flags.BoolVar(&showVersion, "v", false, "Shorthand for --version")
+	flags.StringVar(&repoPath, "repo", ".", "Repository path")
+	flags.StringVar(&configPath, "config", "", "Path to a TOML config file")
+	flags.StringVar(&format, "format", "tree", "Output format")
+	flags.StringVar(&colorMode, "color", "auto", "Color policy")
+
+	usageError := func(err error) int {
+		fmt.Fprintf(stderr, "error: %v\nRun git-branch-grouper --help for usage.\n", err)
+		return 2
+	}
+	if err := flags.Parse(args); err != nil {
+		return usageError(err)
+	}
+	if flags.NArg() != 0 {
+		return usageError(fmt.Errorf("unexpected argument %q", flags.Arg(0)))
+	}
+	if help {
+		_, err := io.WriteString(stdout, usage)
+		return commandStatus(stderr, err)
+	}
+	if showVersion {
+		_, err := fmt.Fprintf(stdout, "git-branch-grouper %s\n", version)
+		return commandStatus(stderr, err)
+	}
+	switch format {
+	case "tree", "plain", "json":
+	default:
+		return usageError(fmt.Errorf("invalid --format value %q", format))
+	}
+	switch colorMode {
+	case "auto", "always", "never":
+	default:
+		return usageError(fmt.Errorf("invalid --color value %q", colorMode))
 	}
 
-	includeVal := mergeFlags(includeLong, includeShort)
-	excludeVal := mergeFlags(excludeLong, excludeShort)
-	sparseVal := sparseLong || sparseShort
-
-	repoPath, err := os.Getwd()
+	cfg, err := config.Load(configPath)
 	if err != nil {
-		log.Fatalf("Failed to get working directory: %v", err)
+		return commandStatus(stderr, err)
 	}
-
-	cfg := config.Load()
-
-	if sparseVal {
-		cfg.Main.Sparse = true
-	}
-
-	includeList := filter.ParsePrefixList(includeVal)
-	excludeList := filter.ParsePrefixList(excludeVal)
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "sparse" || f.Name == "s" {
+			cfg.Main.Sparse = sparse
+		}
+	})
 
 	repo, err := git.OpenRepo(repoPath)
 	if err != nil {
-		log.Fatal(err)
+		return commandStatus(stderr, err)
 	}
 	data, err := git.CollectBranches(repo)
 	if err != nil {
-		log.Fatal(err)
+		return commandStatus(stderr, err)
 	}
+	data = filter.Apply(data, include, exclude)
 
-	data = filter.Apply(data, includeList, excludeList)
+	if format != "tree" {
+		return commandStatus(stderr, display.PrintList(stdout, data, format == "json"))
+	}
+	if noColor {
+		colorMode = "never"
+	}
+	colored, restore := display.PrepareTerminal(stdout, colorMode)
+	defer restore()
+	return commandStatus(stderr, display.PrintTree(stdout, data, cfg, colored))
+}
 
-	restoreConsole := display.PrepareTerminal()
-	err = display.PrintResults(os.Stdout, data, cfg, len(includeList) > 0 || len(excludeList) > 0)
-	restoreConsole()
+func commandStatus(stderr io.Writer, err error) int {
 	if err != nil {
-		log.Fatalf("Failed to write branch list: %v", err)
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
-func printUsage() {
-	restoreConsole := display.PrepareTerminal()
-	defer restoreConsole()
+const usage = `git-branch-grouper — List and filter local Git branches.
 
-	bold := color.New(color.Bold)
-	green := color.New(color.FgGreen)
-	cyan := color.New(color.FgCyan)
-	white := color.New(color.FgWhite)
-	yellow := color.New(color.FgYellow)
+Usage
+  git-branch-grouper [flags]
 
-	bold.Println("git-branch-grouper")
-	fmt.Println("  Display and filter git branches grouped by prefix.")
-	fmt.Println()
-	bold.Println("USAGE:")
-	white.Println("  git-branch-grouper [flags]")
-	fmt.Println()
-	bold.Println("FLAGS:")
-	fmt.Printf("  %-12s  %s\n", bold.Sprint("-i, --include"), "Show only specified groups or sub-paths")
-	fmt.Printf("  %-12s  %s\n", bold.Sprint("-e, --exclude"), "Hide specified groups or sub-paths")
-	fmt.Printf("  %-12s  %s\n", bold.Sprint("-s, --sparse"), "Add blank line between groups")
-	fmt.Printf("  %-12s  %s\n", bold.Sprint("-h, --help"), "Show this help message")
-	fmt.Println()
-	bold.Println("EXAMPLES:")
-	green.Println("  git-branch-grouper --include feat,fix")
-	yellow.Println("    Show only 'feat' and 'fix' groups.")
-	fmt.Println()
-	green.Println("  git-branch-grouper -e backup/v2")
-	yellow.Println("    Hide 'v2' subtree inside 'backup' group.")
-	fmt.Println()
-	green.Println("  git-branch-grouper -i backup/v1,feat")
-	yellow.Println("    Show 'feat' group and 'v1' subtree inside 'backup'.")
-	fmt.Println()
-	green.Println("  git-branch-grouper -s")
-	yellow.Println("    Display with blank lines between groups.")
-	fmt.Println()
-	bold.Println("GROUPS:")
-	cyan.Println("  [default]  Standard branches (main, master, develop)")
-	cyan.Println("  [other]    Branches without a group prefix")
-	cyan.Println("  prefix/    Hierarchical groups (feat/, fix/, etc.)")
-	cyan.Println("  sub/path   Sub-paths within groups (backup/v2, feat/login)")
-	fmt.Println()
-	bold.Println("CONFIGURATION:")
-	white.Println("  Colors and groups can be customized in config.toml")
-	white.Println("  placed in the working directory.")
-}
+Options
+  -i, --include PATH   Include branches or subtrees (repeatable, comma-separated)
+  -e, --exclude PATH   Exclude branches or subtrees after applying inclusions
+      --repo PATH      Repository or a directory inside it (default .)
+      --format FORMAT  tree, plain, or json (default tree)
+  -s, --sparse         Separate tree groups with a blank line
+      --color MODE     auto, always, or never (default auto)
+  -n, --no-color       Disable colors
+      --config PATH    Load configuration from a TOML file
+  -v, --version        Print the program version
+  -h, --help           Show this help
+
+Examples
+  git-branch-grouper -i feat -i "[default]" -e feat/legacy
+  git-branch-grouper --repo ../project --format json
+`

@@ -3,6 +3,7 @@ package git
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -15,6 +16,13 @@ import (
 var defaultBranchNames = []string{"develop", "main", "master"}
 
 func OpenRepo(path string) (*gogit.Repository, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("open repository: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("open repository: %q is not a directory", path)
+	}
 	repo, err := gogit.PlainOpenWithOptions(path, &gogit.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
 		return nil, fmt.Errorf("open repository: %w", err)
