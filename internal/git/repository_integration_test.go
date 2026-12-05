@@ -110,6 +110,17 @@ func TestReftableRefsKeepIDsAndSymbolicTargets(t *testing.T) {
 	if remote == nil || remote.Hash().String() != wantHash {
 		t.Fatalf("unexpected remote branch: %v", remote)
 	}
+	branches, err := CollectBranches(repo, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadCommitDates(repo, branches, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(branches) != 1 || branches[0].Updated.IsZero() {
+		t.Fatalf("expected commit date for the reftable remote, got %+v", branches)
+	}
+
 	remoteHead := refs["refs/remotes/origin/HEAD"]
 	if remoteHead == nil || remoteHead.Type() != plumbing.SymbolicReference || remoteHead.Target() != remoteBranch {
 		t.Fatalf("unexpected remote HEAD: %v", remoteHead)

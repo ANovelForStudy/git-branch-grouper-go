@@ -83,6 +83,7 @@ git-branch-grouper [flags]
 | `--repo PATH` | | Repository or a directory inside it (default `.`) |
 | `--remotes` | | List remote-tracking branches from local refs |
 | `--format FORMAT` | | `tree` (default), `plain`, or `json` |
+| `--sort ORDER` | | `name` (default) or `recent` |
 | `--sparse` | `-s` | Separate tree groups with a blank line. Use `--sparse=false` to override sparse mode from config. |
 | `--color MODE` | | `auto` (default), `always`, or `never` |
 | `--no-color` | `-n` | Disable colored output |
@@ -127,6 +128,8 @@ HEAD aliases. The default scope remains local branches.
   or `--no-color` to disable colors regardless of the color mode.
 - `plain` writes full branch names, one per line, in lexicographic order.
 - `json` writes a sorted array of objects with `name` and `active` fields.
+
+Use `--sort recent` for newest commit dates first. Tree sorting applies within each group, using the newest descendant for nested folders. Equal or unavailable dates fall back to the branch name, with unavailable dates listed last. The JSON fields stay the same.
 
 An empty result exits successfully. Tree and plain output are empty and JSON
 returns `[]`. Results go to stdout and errors go to stderr. Exit status `2`

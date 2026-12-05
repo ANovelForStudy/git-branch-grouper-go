@@ -3,6 +3,7 @@ package model
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -11,9 +12,10 @@ const (
 )
 
 type Branch struct {
-	Name   string `json:"name"`
-	Active bool   `json:"active"`
-	Group  string `json:"-"`
+	Name    string    `json:"name"`
+	Active  bool      `json:"active"`
+	Group   string    `json:"-"`
+	Updated time.Time `json:"-"`
 }
 
 func GroupFor(name string, defaults []string) string {
@@ -31,6 +33,7 @@ type Node struct {
 	IsBranch bool
 	IsActive bool
 	Children map[string]*Node
+	Latest   time.Time
 }
 
 type BranchData struct {
@@ -64,6 +67,9 @@ func BuildTree(branches []Branch) BranchData {
 					child = NewNode(part)
 					node.Children[part] = child
 				}
+				if branch.Updated.After(child.Latest) {
+					child.Latest = branch.Updated
+				}
 				node = child
 			}
 			node.IsBranch = true
@@ -71,4 +77,11 @@ func BuildTree(branches []Branch) BranchData {
 		}
 	}
 	return data
+}
+
+func CompareBranches(a, b Branch, recent bool) int {
+	if recent && !a.Updated.Equal(b.Updated) {
+		return b.Updated.Compare(a.Updated)
+	}
+	return strings.Compare(a.Name, b.Name)
 }
