@@ -28,6 +28,12 @@ type Config struct {
 	Format Format            `toml:"format"`
 }
 
+type configFile struct {
+	Config
+	DefaultProfile string                    `toml:"default_profile"`
+	Profiles       map[string]map[string]any `toml:"profiles"`
+}
+
 func Default() Config {
 	return Config{
 		Colors: map[string]string{
@@ -60,8 +66,7 @@ func Default() Config {
 
 }
 
-func Load(explicitPath string) (Config, error) {
-	cfg := Default()
+func Load(explicitPath, profile string) (Config, error) {
 	path := explicitPath
 	if path == "" {
 		path = resolveConfigPath()
@@ -70,14 +75,38 @@ func Load(explicitPath string) (Config, error) {
 	file, err := os.ReadFile(path)
 	if err != nil {
 		if explicitPath == "" && os.IsNotExist(err) {
-			return cfg, nil
+			if profile != "" {
+				return Config{}, fmt.Errorf("profile %q requires a configuration file", profile)
+			}
+			return Default(), nil
 		}
 		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
-	if err := toml.Unmarshal(file, &cfg); err != nil {
+
+	document := configFile{Config: Default()}
+	if err := toml.Unmarshal(file, &document); err != nil {
 		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
 	}
-	return cfg, nil
+	if profile == "" {
+		profile = document.DefaultProfile
+	}
+	if profile == "" {
+		return document.Config, nil
+	}
+
+	values, found := document.Profiles[profile]
+	if !found {
+		return Config{}, fmt.Errorf("profile %q not found in config %q", profile, path)
+	}
+	// Apply only the selected overrides to the populated base configuration.
+	overlay, err := toml.Marshal(values)
+	if err == nil {
+		err = toml.Unmarshal(overlay, &document.Config)
+	}
+	if err != nil {
+		return Config{}, fmt.Errorf("apply profile %q in config %q: %w", profile, path, err)
+	}
+	return document.Config, nil
 }
 
 func resolveConfigPath() string {
