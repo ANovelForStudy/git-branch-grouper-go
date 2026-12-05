@@ -2,9 +2,9 @@ name: Release smoke
 
 on:
   workflow_call:
+  workflow_dispatch:
   pull_request:
     paths:
-      - '**/*.go'
       - 'go.mod'
       - 'go.sum'
       - '.goreleaser.yaml'
