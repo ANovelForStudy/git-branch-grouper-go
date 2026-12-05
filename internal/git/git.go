@@ -9,13 +9,20 @@ import (
 
 	gogit "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/storer"
 
 	"git-branch-grouper-plugin/internal/model"
 )
 
 var defaultBranchNames = []string{"develop", "main", "master"}
 
-func OpenRepo(path string) (*gogit.Repository, error) {
+type Repository interface {
+	Head() (*plumbing.Reference, error)
+	Branches() (storer.ReferenceIter, error)
+	References() (storer.ReferenceIter, error)
+}
+
+func OpenRepo(path string) (Repository, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, fmt.Errorf("open repository: %w", err)
@@ -23,14 +30,22 @@ func OpenRepo(path string) (*gogit.Repository, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("open repository: %q is not a directory", path)
 	}
-	repo, err := gogit.PlainOpenWithOptions(path, &gogit.PlainOpenOptions{DetectDotGit: true})
+	// Direct opening recognizes a bare repository before looking for a parent worktree.
+	repo, err := gogit.PlainOpen(path)
+	if errors.Is(err, gogit.ErrRepositoryNotExists) {
+		repo, err = gogit.PlainOpenWithOptions(path, &gogit.PlainOpenOptions{DetectDotGit: true})
+	}
+	// go-git exposes the unsupported extension name only in the error text.
+	if errors.Is(err, gogit.ErrUnknownExtension) && err.Error() == gogit.ErrUnknownExtension.Error()+": refstorage" {
+		return openReftableRepo(path)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("open repository: %w", err)
 	}
 	return repo, nil
 }
 
-func CollectBranches(repo *gogit.Repository) (model.BranchData, error) {
+func CollectBranches(repo Repository) (model.BranchData, error) {
 	var activeName plumbing.ReferenceName
 	head, err := repo.Head()
 	switch {
