@@ -81,6 +81,7 @@ git-branch-grouper [flags]
 | `--include` | `-i` | Include branch names or subtrees (repeatable, comma-separated) |
 | `--exclude` | `-e` | Exclude branches or subtrees after inclusions (repeatable, comma-separated) |
 | `--repo PATH` | | Repository or a directory inside it (default `.`) |
+| `--remotes` | | List remote-tracking branches from local refs |
 | `--format FORMAT` | | `tree` (default), `plain`, or `json` |
 | `--sparse` | `-s` | Separate tree groups with a blank line. Use `--sparse=false` to override sparse mode from config. |
 | `--color MODE` | | `auto` (default), `always`, or `never` |
@@ -111,6 +112,13 @@ Multiple inclusions are combined, and exclusions are then applied to the result.
 For example, `-i feat -i "[default]" -e feat/legacy -e master` keeps the selected
 groups and removes the `feat/legacy` subtree and the `master` branch.
 With exclusions alone, all branches are eligible.
+
+#### Remote-tracking branches
+
+Use `--remotes` to list locally stored remote-tracking branches such as
+`origin/feat/login`. Combine it with `-i origin/feat` to narrow the list.
+The command uses existing refs in the repository and skips symbolic remote
+HEAD aliases. The default scope remains local branches.
 
 #### Output formats
 

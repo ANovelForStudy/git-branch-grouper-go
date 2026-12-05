@@ -24,7 +24,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	var include, exclude []string
 	var repoPath, configPath, profile, format, colorMode string
-	var sparse, noColor, noConfig, debug, help, showVersion bool
+	var sparse, noColor, noConfig, debug, remotes, help, showVersion bool
 
 	flags := flag.NewFlagSet("git-branch-grouper", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -58,6 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return nil
 	})
 	flags.BoolVar(&noConfig, "no-config", false, "Use built-in defaults")
+	flags.BoolVar(&remotes, "remotes", false, "List remote-tracking branches")
 	flags.BoolVar(&debug, "debug", false, "Show processing phases on stderr")
 	flags.StringVar(&format, "format", "tree", "Output format")
 	flags.StringVar(&colorMode, "color", "auto", "Color policy")
@@ -128,7 +129,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	finished()
 	finished = debugPhase(stderr, debug, "read branches")
-	data, err := git.CollectBranches(repo)
+	data, err := git.CollectBranches(repo, remotes)
 	if err != nil {
 		return commandStatus(stderr, err)
 	}
@@ -169,7 +170,7 @@ func commandStatus(stderr io.Writer, err error) int {
 	return 0
 }
 
-const usage = `git-branch-grouper — List and filter local Git branches.
+const usage = `git-branch-grouper — List and filter Git branches.
 
 Usage
   git-branch-grouper [flags]
@@ -178,6 +179,7 @@ Options
   -i, --include PATH   Include branches or subtrees (repeatable, comma-separated)
   -e, --exclude PATH   Exclude branches or subtrees after applying inclusions
       --repo PATH      Repository or a directory inside it (default .)
+      --remotes        List remote-tracking branches
       --format FORMAT  tree, plain, or json (default tree)
   -s, --sparse         Separate tree groups with a blank line
       --color MODE     auto, always, or never (default auto)
