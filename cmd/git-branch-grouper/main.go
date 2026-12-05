@@ -44,8 +44,6 @@ func main() {
 		log.Fatalf("Failed to get working directory: %v", err)
 	}
 
-	git.ValidateRepoPath(repoPath)
-
 	cfg := config.Load()
 
 	if sparseVal {
@@ -55,26 +53,40 @@ func main() {
 	includeList := filter.ParsePrefixList(includeVal)
 	excludeList := filter.ParsePrefixList(excludeVal)
 
-	repo := git.OpenRepo(repoPath)
-	data := git.CollectBranches(repo)
+	repo, err := git.OpenRepo(repoPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	data, err := git.CollectBranches(repo)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	data = filter.Apply(data, includeList, excludeList)
 
-	display.PrintResults(data, cfg, len(includeList) > 0 || len(excludeList) > 0)
+	restoreConsole := display.PrepareTerminal()
+	err = display.PrintResults(os.Stdout, data, cfg, len(includeList) > 0 || len(excludeList) > 0)
+	restoreConsole()
+	if err != nil {
+		log.Fatalf("Failed to write branch list: %v", err)
+	}
 }
 
 func printUsage() {
+	restoreConsole := display.PrepareTerminal()
+	defer restoreConsole()
+
 	bold := color.New(color.Bold)
 	green := color.New(color.FgGreen)
 	cyan := color.New(color.FgCyan)
 	white := color.New(color.FgWhite)
 	yellow := color.New(color.FgYellow)
 
-	bold.Println("git-branch-grouper-plugin")
+	bold.Println("git-branch-grouper")
 	fmt.Println("  Display and filter git branches grouped by prefix.")
 	fmt.Println()
 	bold.Println("USAGE:")
-	white.Println("  git-branch-grouper-plugin [flags]")
+	white.Println("  git-branch-grouper [flags]")
 	fmt.Println()
 	bold.Println("FLAGS:")
 	fmt.Printf("  %-12s  %s\n", bold.Sprint("-i, --include"), "Show only specified groups or sub-paths")
@@ -83,16 +95,16 @@ func printUsage() {
 	fmt.Printf("  %-12s  %s\n", bold.Sprint("-h, --help"), "Show this help message")
 	fmt.Println()
 	bold.Println("EXAMPLES:")
-	green.Println("  git-branch-grouper-plugin --include feat,fix")
+	green.Println("  git-branch-grouper --include feat,fix")
 	yellow.Println("    Show only 'feat' and 'fix' groups.")
 	fmt.Println()
-	green.Println("  git-branch-grouper-plugin -e backup/v2")
+	green.Println("  git-branch-grouper -e backup/v2")
 	yellow.Println("    Hide 'v2' subtree inside 'backup' group.")
 	fmt.Println()
-	green.Println("  git-branch-grouper-plugin -i backup/v1,feat")
+	green.Println("  git-branch-grouper -i backup/v1,feat")
 	yellow.Println("    Show 'feat' group and 'v1' subtree inside 'backup'.")
 	fmt.Println()
-	green.Println("  git-branch-grouper-plugin -s")
+	green.Println("  git-branch-grouper -s")
 	yellow.Println("    Display with blank lines between groups.")
 	fmt.Println()
 	bold.Println("GROUPS:")

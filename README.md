@@ -52,7 +52,7 @@ Move-Item git-branch-grouper.exe C:\Windows\System32\
 
 ### Build from Source
 
-Requires [Go 1.22+](https://go.dev/dl/) installed.
+Requires [Go 1.26.2+](https://go.dev/dl/) installed.
 
 ```bash
 git clone https://github.com/ANovelForStudy/GitBranchGrouper.git
@@ -173,10 +173,12 @@ test     = "blue"
 
 ### How It Works
 
-1. Opens the git repository in the current working directory
+1. Finds the Git repository from the working directory or one of its parents
 2. Collects all branches and builds a hierarchical tree based on `/` separators
 3. Applies include/exclude filters if specified via flags
 4. Renders the tree to the terminal with color-coded groups and active branch highlighting
+
+Set the `NO_COLOR` environment variable to a non-empty value to disable colors.
 
 
 ### Running Tests

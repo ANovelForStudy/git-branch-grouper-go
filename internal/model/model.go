@@ -2,6 +2,7 @@ package model
 
 type Node struct {
 	Name     string
+	IsBranch bool
 	IsActive bool
 	Children map[string]*Node
 	SubKeys  []string

@@ -49,10 +49,7 @@ func Apply(data model.BranchData, includeList, excludeList []string) model.Branc
 		hasSubExclude := excludeTree[groupName] != nil && len(excludeTree[groupName]) > 0
 
 		if hasSubInclude {
-			result := model.NewNode(srcNode.Name)
-			for _, subFilter := range includeTree[groupName] {
-				addIncludedPath(result, srcNode, subFilter)
-			}
+			result := copyIncludedSubtree(srcNode, includeTree[groupName])
 			if len(result.Children) > 0 {
 				filtered.MainGroups[groupName] = result
 			}
@@ -73,87 +70,68 @@ func Apply(data model.BranchData, includeList, excludeList []string) model.Branc
 }
 
 func buildFilterTree(filterList []string) map[string][]string {
+	if len(filterList) == 0 {
+		return nil
+	}
 	tree := make(map[string][]string)
 	for _, f := range filterList {
-		parts := strings.SplitN(f, "/", 2)
-		groupName := parts[0]
-		if len(parts) > 1 {
-			tree[groupName] = append(tree[groupName], parts[1])
-		} else {
-			tree[groupName] = []string{}
+		key, path, nested := strings.Cut(f, "/")
+		if !nested {
+			tree[key] = []string{}
+		} else if paths, exists := tree[key]; !exists || len(paths) > 0 {
+			tree[key] = append(paths, path)
 		}
 	}
 	return tree
 }
 
-func addIncludedPath(dst *model.Node, src *model.Node, path string) {
-	parts := strings.SplitN(path, "/", 2)
-	key := parts[0]
-
-	child, exists := src.Children[key]
-	if !exists {
-		return
-	}
-
-	if existing, ok := dst.Children[key]; ok {
-		if len(parts) > 1 {
-			addIncludedPath(existing, child, parts[1])
-		}
-		return
-	}
-
-	newChild := model.NewNode(child.Name)
-	newChild.IsActive = child.IsActive
-	if len(parts) > 1 {
-		addIncludedPath(newChild, child, parts[1])
-	} else {
-		copySubtree(newChild, child)
-	}
-	dst.Children[key] = newChild
-	dst.SubKeys = append(dst.SubKeys, key)
-}
-
-func copySubtree(dst *model.Node, src *model.Node) {
-	for _, subKey := range src.SubKeys {
-		if _, exists := dst.Children[subKey]; exists {
+func copyIncludedSubtree(src *model.Node, includePaths []string) *model.Node {
+	result := model.NewNode(src.Name)
+	includes := buildFilterTree(includePaths)
+	for _, key := range src.SubKeys {
+		paths, included := includes[key]
+		if !included {
 			continue
 		}
-		srcChild := src.Children[subKey]
-		dstChild := model.NewNode(srcChild.Name)
-		dstChild.IsActive = srcChild.IsActive
-		dst.Children[subKey] = dstChild
-		dst.SubKeys = append(dst.SubKeys, subKey)
-		copySubtree(dstChild, srcChild)
+
+		source := src.Children[key]
+		var child *model.Node
+		if len(paths) == 0 {
+			child = copyFilteredSubtree(source, nil)
+		} else {
+			child = copyIncludedSubtree(source, paths)
+		}
+		if child.IsBranch || len(child.Children) > 0 {
+			result.Children[key] = child
+			result.SubKeys = append(result.SubKeys, key)
+		}
+	}
+	return result
+}
+
+func copySubtree(dst, src *model.Node) {
+	for _, key := range src.SubKeys {
+		dst.Children[key] = copyFilteredSubtree(src.Children[key], nil)
+		dst.SubKeys = append(dst.SubKeys, key)
 	}
 }
 
 func copyFilteredSubtree(src *model.Node, excludePaths []string) *model.Node {
 	result := model.NewNode(src.Name)
+	result.IsBranch = src.IsBranch
+	result.IsActive = src.IsActive
 
-	for _, subKey := range src.SubKeys {
-		child := src.Children[subKey]
-		excludeAll := false
-		for _, ep := range excludePaths {
-			parts := strings.SplitN(ep, "/", 2)
-			if parts[0] == subKey {
-				if len(parts) == 1 {
-					excludeAll = true
-					break
-				}
-				subResult := copyFilteredSubtree(child, []string{parts[1]})
-				result.Children[subKey] = subResult
-				result.SubKeys = append(result.SubKeys, subKey)
-			}
-		}
-		if excludeAll {
+	excludes := buildFilterTree(excludePaths)
+	for _, key := range src.SubKeys {
+		paths, excluded := excludes[key]
+		if excluded && len(paths) == 0 {
 			continue
 		}
-		if _, exists := result.Children[subKey]; !exists {
-			newChild := model.NewNode(child.Name)
-			newChild.IsActive = child.IsActive
-			copySubtree(newChild, child)
-			result.Children[subKey] = newChild
-			result.SubKeys = append(result.SubKeys, subKey)
+
+		child := copyFilteredSubtree(src.Children[key], paths)
+		if child.IsBranch || len(child.Children) > 0 {
+			result.Children[key] = child
+			result.SubKeys = append(result.SubKeys, key)
 		}
 	}
 

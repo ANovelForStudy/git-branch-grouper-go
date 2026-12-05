@@ -18,7 +18,9 @@ func testNode(name string, children ...*model.Node) *model.Node {
 }
 
 func leaf(name string) *model.Node {
-	return testNode(name)
+	n := testNode(name)
+	n.IsBranch = true
+	return n
 }
 
 func branchData(groups ...*model.Node) model.BranchData {
@@ -271,6 +273,7 @@ func TestCopyFilteredSubtree_ExcludesTopLevelChild(t *testing.T) {
 func TestCopyFilteredSubtree_ExcludesNestedSubtree(t *testing.T) {
 	src := testNode("backup",
 		testNode("v2",
+			leaf("keep"),
 			testNode("refactor",
 				leaf("smth"),
 			),
@@ -289,7 +292,7 @@ func TestCopyFilteredSubtree_ExcludesNestedSubtree(t *testing.T) {
 	}
 }
 
-func TestCopyFilteredSubtree_ParentBecomesLeafWhenAllChildrenExcluded(t *testing.T) {
+func TestCopyFilteredSubtree_PrunesGroupWhenAllChildrenExcluded(t *testing.T) {
 	src := testNode("backup",
 		testNode("v2",
 			leaf("only-child"),
@@ -298,12 +301,8 @@ func TestCopyFilteredSubtree_ParentBecomesLeafWhenAllChildrenExcluded(t *testing
 
 	result := copyFilteredSubtree(src, []string{"v2/only-child"})
 
-	v2 := result.Children["v2"]
-	if v2 == nil {
-		t.Fatal("v2 should be present")
-	}
-	if len(v2.Children) != 0 {
-		t.Errorf("v2 should have no children, got %d", len(v2.Children))
+	if result.Children["v2"] != nil {
+		t.Fatal("empty v2 group should be pruned")
 	}
 }
 
@@ -508,6 +507,7 @@ func TestApply_DeepSubPathExclude(t *testing.T) {
 	data := branchData(
 		testNode("backup",
 			testNode("v2",
+				leaf("keep"),
 				testNode("refactor",
 					leaf("smth-useful"),
 				),
@@ -705,5 +705,68 @@ func TestApply_WholeGroupExcludeDeepCopies(t *testing.T) {
 	}
 	if backup == data.MainGroups["backup"] {
 		t.Error("expected deep copy, got shared pointer")
+	}
+}
+
+func TestApply_OverlappingExcludesKeepSingleSubtree(t *testing.T) {
+	data := branchData(testNode("backup", testNode("v2", leaf("a"), leaf("b"), leaf("keep"))))
+	data.MainGroups["backup"].Children["v2"].Children["keep"].IsActive = true
+
+	for _, paths := range [][]string{
+		{"backup/v2/a", "backup/v2/b", "backup/v2/a"},
+		{"backup/v2/b", "backup/v2/a"},
+	} {
+		out := Apply(data, nil, paths).MainGroups["backup"]
+		if out == nil || len(out.SubKeys) != 1 || out.SubKeys[0] != "v2" {
+			t.Fatalf("expected v2 once for %v, got %+v", paths, out)
+		}
+		v2 := out.Children["v2"]
+		if len(v2.SubKeys) != 1 || v2.SubKeys[0] != "keep" || !v2.Children["keep"].IsActive {
+			t.Fatalf("expected only active branch keep for %v, got %+v", paths, v2)
+		}
+	}
+
+	for _, paths := range [][]string{
+		{"backup/v2/a", "backup/v2"},
+		{"backup/v2", "backup/v2/a"},
+	} {
+		if out := Apply(data, nil, paths); len(out.MainGroups) != 0 {
+			t.Errorf("whole subtree should be excluded for %v, got %+v", paths, out)
+		}
+	}
+}
+
+func TestApply_OverlappingIncludesAndMissingPaths(t *testing.T) {
+	data := branchData(testNode("backup", testNode("v2", leaf("a"), leaf("b"))))
+	for _, paths := range [][]string{
+		{"backup/v2/a", "backup/v2"},
+		{"backup/v2", "backup/v2/a"},
+		{"backup/v2/a", "backup"},
+		{"backup", "backup/v2/a"},
+	} {
+		out := Apply(data, paths, nil).MainGroups["backup"]
+		if len(out.Children["v2"].SubKeys) != 2 {
+			t.Errorf("expected both branches for %v, got %v", paths, out.Children["v2"].SubKeys)
+		}
+	}
+
+	if out := Apply(data, []string{"backup/v2/missing"}, nil); len(out.MainGroups) != 0 {
+		t.Errorf("missing path should not create a branch, got %+v", out)
+	}
+}
+
+func TestApply_KeepsActiveBranchWhenItsDescendantsAreExcluded(t *testing.T) {
+	prefix := testNode("v2", leaf("child"))
+	prefix.IsBranch = true
+	prefix.IsActive = true
+	data := branchData(testNode("backup", prefix))
+
+	out := Apply(data, nil, []string{"backup/v2/child"}).MainGroups["backup"]
+	if out == nil || out.Children["v2"] == nil {
+		t.Fatal("expected branch backup/v2")
+	}
+	branch := out.Children["v2"]
+	if !branch.IsBranch || !branch.IsActive || len(branch.Children) != 0 {
+		t.Fatalf("expected an active branch without children, got %+v", branch)
 	}
 }
