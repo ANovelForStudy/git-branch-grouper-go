@@ -79,6 +79,12 @@ func TestReftableRefsKeepIDsAndSymbolicTargets(t *testing.T) {
 	runFixtureGit(t, gitPath, path, "update-ref", "refs/remotes/origin/main", wantHash)
 	runFixtureGit(t, gitPath, path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 
+	unrelated := t.TempDir()
+	t.Setenv("GIT_DIR", unrelated)
+	t.Setenv("GIT_COMMON_DIR", unrelated)
+	t.Setenv("GIT_WORK_TREE", unrelated)
+	t.Setenv("GIT_NAMESPACE", "unrelated")
+
 	repo, err := OpenRepo(path)
 	if err != nil {
 		t.Fatal(err)
@@ -215,6 +221,7 @@ func fixtureCommand(t *testing.T, gitPath, path string, args ...string) (string,
 	defer cancel()
 	cfg := []string{"-C", path, "-c", "user.name=Branch Fixture", "-c", "user.email=fixture@example.invalid"}
 	cmd := exec.CommandContext(ctx, gitPath, append(cfg, args...)...)
+	cmd.Env = withoutRepositoryEnv(cmd.Environ())
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }

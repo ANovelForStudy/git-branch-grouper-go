@@ -100,15 +100,8 @@ func (r *reftableRepository) run(operation string, args ...string) (string, erro
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, r.executable, append([]string{"-C", r.path, "--no-optional-locks", operation}, args...)...)
-	for _, entry := range cmd.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		switch strings.ToUpper(key) {
-		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_NAMESPACE":
-			// Limit discovery to the requested repository rather than another Git context.
-		default:
-			cmd.Env = append(cmd.Env, entry)
-		}
-	}
+	cmd.WaitDelay = time.Second
+	cmd.Env = withoutRepositoryEnv(cmd.Environ())
 
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
@@ -122,6 +115,23 @@ func (r *reftableRepository) run(operation string, args ...string) (string, erro
 		return "", fmt.Errorf("git %s: %w", operation, err)
 	}
 	return string(out), nil
+}
+
+func withoutRepositoryEnv(env []string) []string {
+	clean := make([]string, 0, len(env))
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(key) {
+		case "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+			"GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
+			"GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_NAMESPACE",
+			"GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR":
+			// A Git hook can supply these settings for a different repository.
+		default:
+			clean = append(clean, entry)
+		}
+	}
+	return clean
 }
 
 func exitCode(err error) int {
