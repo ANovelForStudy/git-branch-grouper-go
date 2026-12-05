@@ -24,6 +24,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	var include, exclude []string
 	var repoPath, configPath, profile, format, colorMode string
+	var sortOrder string
 	var sparse, noColor, noConfig, debug, remotes, help, showVersion bool
 
 	flags := flag.NewFlagSet("git-branch-grouper", flag.ContinueOnError)
@@ -60,6 +61,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&noConfig, "no-config", false, "Use built-in defaults")
 	flags.BoolVar(&remotes, "remotes", false, "List remote-tracking branches")
 	flags.BoolVar(&debug, "debug", false, "Show processing phases on stderr")
+	flags.Func("sort", "Sort by name or most recent commit date", func(order string) error {
+		if order != "name" && order != "recent" {
+			return fmt.Errorf("invalid --sort value %q", order)
+		}
+		sortOrder = order
+		return nil
+	})
 	flags.StringVar(&format, "format", "tree", "Output format")
 	flags.StringVar(&colorMode, "color", "auto", "Color policy")
 
@@ -137,18 +145,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 	finished = debugPhase(stderr, debug, "filter branches")
 	data = filter.Apply(data, include, exclude)
 	finished()
+	recent := sortOrder == "recent"
+	if recent {
+		finished = debugPhase(stderr, debug, "read commit dates")
+		if err := git.LoadCommitDates(repo, data, remotes); err != nil {
+			return commandStatus(stderr, err)
+		}
+		finished()
+	}
 	finished = debugPhase(stderr, debug, "write output")
 	defer finished()
 
 	if format != "tree" {
-		return commandStatus(stderr, display.PrintList(stdout, data, format == "json"))
+		return commandStatus(stderr, display.PrintList(stdout, data, format == "json", recent))
 	}
 	if noColor {
 		colorMode = "never"
 	}
 	colored, restore := display.PrepareTerminal(stdout, colorMode)
 	defer restore()
-	return commandStatus(stderr, display.PrintTree(stdout, model.BuildTree(data), cfg, colored))
+	return commandStatus(stderr, display.PrintTree(stdout, model.BuildTree(data), cfg, colored, recent))
 }
 
 func debugPhase(stderr io.Writer, enabled bool, name string) func() {
@@ -181,6 +197,7 @@ Options
       --repo PATH      Repository or a directory inside it (default .)
       --remotes        List remote-tracking branches
       --format FORMAT  tree, plain, or json (default tree)
+      --sort ORDER     name or recent (default name)
   -s, --sparse         Separate tree groups with a blank line
       --color MODE     auto, always, or never (default auto)
   -n, --no-color       Disable colors

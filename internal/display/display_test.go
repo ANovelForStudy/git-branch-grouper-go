@@ -56,7 +56,7 @@ func TestPrintResultsWithHexColor(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -79,7 +79,7 @@ func TestPrintResultsWith256Color(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -102,7 +102,7 @@ func TestPrintResultsDefaultFormat(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+		if err := PrintTree(w, data, defaultConfig(), false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -137,7 +137,7 @@ func TestPrintResultsGroupPrefixOnlyForSpecialGroups(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -169,7 +169,7 @@ func TestPrintResultsCustomIndent(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -190,7 +190,7 @@ func TestPrintResultsCustomMarker(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -214,7 +214,7 @@ func TestPrintResultsNoBlankLinesWithoutSparse(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+		if err := PrintTree(w, data, defaultConfig(), false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -247,7 +247,7 @@ func TestPrintResultsBlankLinesWithSparse(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -279,7 +279,7 @@ func TestPrintResultsNoColorMode(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, cfg, false); err != nil {
+		if err := PrintTree(w, data, cfg, false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -308,7 +308,7 @@ func TestPrintResultsEmptyOtherGroupHidden(t *testing.T) {
 	}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+		if err := PrintTree(w, data, defaultConfig(), false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -334,7 +334,7 @@ func TestPrintTreeCompactsDeepBranchPaths(t *testing.T) {
 	data := model.BranchData{MainGroups: map[string]*model.Node{"deep": root}}
 
 	output := capture(func(w io.Writer) {
-		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+		if err := PrintTree(w, data, defaultConfig(), false, false); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -357,7 +357,7 @@ func TestPrintTreeCompactsDeepBranchPaths(t *testing.T) {
 func TestPrintTreeReturnsWriterError(t *testing.T) {
 	writeError := errors.New("terminal closed")
 	data := model.BranchData{OtherBranches: []model.Branch{{Name: "branch"}}}
-	if err := PrintTree(testErrorWriter{writeError}, data, defaultConfig(), false); !errors.Is(err, writeError) {
+	if err := PrintTree(testErrorWriter{writeError}, data, defaultConfig(), false, false); !errors.Is(err, writeError) {
 		t.Fatalf("PrintTree error = %v, want %v", err, writeError)
 	}
 }

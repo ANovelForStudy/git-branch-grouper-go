@@ -19,7 +19,7 @@ func BenchmarkOutput(b *testing.B) {
 			cfg := config.Default()
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := PrintTree(io.Discard, model.BuildTree(branches), cfg, false); err != nil {
+				if err := PrintTree(io.Discard, model.BuildTree(branches), cfg, false, false); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -27,7 +27,7 @@ func BenchmarkOutput(b *testing.B) {
 		b.Run(fmt.Sprintf("json/%d", count), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := PrintList(io.Discard, branches, true); err != nil {
+				if err := PrintList(io.Discard, branches, true, false); err != nil {
 					b.Fatal(err)
 				}
 			}

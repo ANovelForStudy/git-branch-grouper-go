@@ -19,7 +19,7 @@ import (
 
 const maxTreeDepth = 16
 
-func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bool) error {
+func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored, recentFirst bool) error {
 	out := bufio.NewWriter(w)
 	if cfg.Format.MaxDepth == 0 {
 		cfg.Format.MaxDepth = maxTreeDepth
@@ -65,7 +65,7 @@ func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bo
 				return err
 			}
 		}
-		return printSimple(out, branches, marker, cfg.Format.Indent)
+		return printSimple(out, branches, marker, cfg.Format.Indent, recentFirst)
 	}
 
 	if err := simple("default", data.DefaultBranches); err != nil {
@@ -91,8 +91,8 @@ func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bo
 			}
 		}
 		root := data.MainGroups[key]
-		for _, child := range sortedKeys(root) {
-			if err := printNode(out, root.Children[child], 1, groupColor, marker, cfg, paint); err != nil {
+		for _, child := range sortedKeys(root, recentFirst) {
+			if err := printNode(out, root.Children[child], 1, groupColor, marker, cfg, paint, recentFirst); err != nil {
 				return err
 			}
 		}
@@ -103,10 +103,10 @@ func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bo
 	return out.Flush()
 }
 
-func printNode(out *bufio.Writer, node *model.Node, depth int, parentColor, marker string, cfg config.Config, paint func(string) *color.Color) error {
+func printNode(out *bufio.Writer, node *model.Node, depth int, parentColor, marker string, cfg config.Config, paint func(string) *color.Color, recentFirst bool) error {
 	indent := strings.Repeat(cfg.Format.Indent, depth)
 	if depth == cfg.Format.MaxDepth {
-		return printCompactBranches(out, node, nil, indent, parentColor, marker, cfg, paint)
+		return printCompactBranches(out, node, nil, indent, parentColor, marker, cfg, paint, recentFirst)
 	}
 	nodeColor := cfg.Groups[node.Name]
 	if nodeColor == "" {
@@ -126,8 +126,8 @@ func printNode(out *bufio.Writer, node *model.Node, depth int, parentColor, mark
 		if _, err := fmt.Fprintln(out, indent+c.Sprint(terminalText(node.Name)+"/")); err != nil {
 			return err
 		}
-		for _, child := range sortedKeys(node) {
-			if err := printNode(out, node.Children[child], depth+1, nodeColor, marker, cfg, paint); err != nil {
+		for _, child := range sortedKeys(node, recentFirst) {
+			if err := printNode(out, node.Children[child], depth+1, nodeColor, marker, cfg, paint, recentFirst); err != nil {
 				return err
 			}
 		}
@@ -135,7 +135,7 @@ func printNode(out *bufio.Writer, node *model.Node, depth int, parentColor, mark
 	return nil
 }
 
-func printCompactBranches(out *bufio.Writer, node *model.Node, prefix []byte, indent, parentColor, marker string, cfg config.Config, paint func(string) *color.Color) error {
+func printCompactBranches(out *bufio.Writer, node *model.Node, prefix []byte, indent, parentColor, marker string, cfg config.Config, paint func(string) *color.Color, recentFirst bool) error {
 	path := append(prefix, node.Name...)
 	nodeColor := cfg.Groups[node.Name]
 	if nodeColor == "" {
@@ -152,8 +152,8 @@ func printCompactBranches(out *bufio.Writer, node *model.Node, prefix []byte, in
 	}
 	if len(node.Children) > 0 {
 		path = append(path, '/')
-		for _, key := range sortedKeys(node) {
-			if err := printCompactBranches(out, node.Children[key], path, indent, nodeColor, marker, cfg, paint); err != nil {
+		for _, key := range sortedKeys(node, recentFirst) {
+			if err := printCompactBranches(out, node.Children[key], path, indent, nodeColor, marker, cfg, paint, recentFirst); err != nil {
 				return err
 			}
 		}
@@ -161,9 +161,9 @@ func printCompactBranches(out *bufio.Writer, node *model.Node, prefix []byte, in
 	return nil
 }
 
-func printSimple(out *bufio.Writer, branches []model.Branch, marker, indent string) error {
+func printSimple(out *bufio.Writer, branches []model.Branch, marker, indent string, recentFirst bool) error {
 	ordered := slices.Clone(branches)
-	slices.SortFunc(ordered, func(a, b model.Branch) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(ordered, func(a, b model.Branch) int { return model.CompareBranches(a, b, recentFirst) })
 	for _, branch := range ordered {
 		prefix := indent
 		if branch.Active {
@@ -176,8 +176,18 @@ func printSimple(out *bufio.Writer, branches []model.Branch, marker, indent stri
 	return nil
 }
 
-func sortedKeys(node *model.Node) []string {
-	return slices.Sorted(maps.Keys(node.Children))
+func sortedKeys(node *model.Node, recent bool) []string {
+	keys := slices.Collect(maps.Keys(node.Children))
+	slices.SortFunc(keys, func(a, b string) int {
+		if recent {
+			left, right := node.Children[a].Latest, node.Children[b].Latest
+			if !left.Equal(right) {
+				return right.Compare(left)
+			}
+		}
+		return strings.Compare(a, b)
+	})
+	return keys
 }
 
 func terminalText(name string) string {

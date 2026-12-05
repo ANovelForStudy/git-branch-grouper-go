@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"git-branch-grouper-plugin/internal/model"
 )
 
-func PrintList(w io.Writer, branches []model.Branch, asJSON bool) error {
+func PrintList(w io.Writer, branches []model.Branch, asJSON, recent bool) error {
 	ordered := append(make([]model.Branch, 0, len(branches)), branches...)
-	slices.SortFunc(ordered, func(a, b model.Branch) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(ordered, func(a, b model.Branch) int { return model.CompareBranches(a, b, recent) })
 	if asJSON {
 		return json.NewEncoder(w).Encode(ordered)
 	}
