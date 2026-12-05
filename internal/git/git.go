@@ -74,7 +74,7 @@ func CollectBranches(repo Repository, remote bool) ([]model.Branch, error) {
 			return nil
 		}
 		branches = append(branches, model.Branch{
-			Name: name, Active: refName == activeName, Group: model.GroupFor(name),
+			Name: name, Active: refName == activeName,
 		})
 		return nil
 	})
