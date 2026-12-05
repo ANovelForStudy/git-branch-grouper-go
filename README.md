@@ -131,6 +131,8 @@ HEAD aliases. The default scope remains local branches.
 
 Use `--sort recent` for newest commit dates first. Tree sorting applies within each group, using the newest descendant for nested folders. Equal or unavailable dates fall back to the branch name, with unavailable dates listed last. The JSON fields stay the same.
 
+Plain and JSON output load group rules and profiles while ignoring tree colors and formatting.
+
 An empty result exits successfully. Tree and plain output are empty and JSON
 returns `[]`. Results go to stdout and errors go to stderr. Exit status `2`
 means invalid command-line arguments and `1` means an operational error.

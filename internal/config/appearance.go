@@ -30,5 +30,10 @@ func (cfg Config) validateAppearance() error {
 			return fmt.Errorf("groups.%s: %w", key, err)
 		}
 	}
+	for _, rule := range cfg.GroupRules {
+		if _, err := palette.Parse(rule.Color, false); err != nil {
+			return fmt.Errorf("group rule %q: %w", rule.ID, err)
+		}
+	}
 	return nil
 }
