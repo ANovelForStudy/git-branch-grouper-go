@@ -279,6 +279,13 @@ The project uses [just](https://github.com/casey/just) as a task runner.
 just --list              # Show all available recipes
 ```
 
+#### Git hooks
+
+Run `git config --local core.hooksPath .githooks` once from the clone.
+The pre-commit hook checks whitespace and formatting in the staged Go files.
+The pre-push hook checks formatting and module files, then runs vet and tests.
+The hooks use the Git shell and Go and leave files untouched.
+
 #### Common Recipes
 
 | Recipe | Description |
