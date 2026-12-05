@@ -39,6 +39,13 @@ type configFile struct {
 	Profiles       map[string]map[string]any `toml:"profiles"`
 }
 
+type selectionFile struct {
+	Branches       BranchGrouping            `toml:"branches"`
+	GroupRules     []GroupMatch              `toml:"group_rules"`
+	DefaultProfile string                    `toml:"default_profile"`
+	Profiles       map[string]map[string]any `toml:"profiles"`
+}
+
 func Default() Config {
 	return Config{
 		Colors: map[string]string{
@@ -73,6 +80,14 @@ func Default() Config {
 }
 
 func Load(explicitPath, profile string) (Config, error) {
+	return load(explicitPath, profile, true)
+}
+
+func LoadSelection(explicitPath, profile string) (Config, error) {
+	return load(explicitPath, profile, false)
+}
+
+func load(explicitPath, profile string, tree bool) (Config, error) {
 	path := explicitPath
 	if path == "" {
 		path = resolveConfigPath()
@@ -90,7 +105,21 @@ func Load(explicitPath, profile string) (Config, error) {
 	}
 
 	document := configFile{Config: Default()}
-	if err := toml.Unmarshal(file, &document); err != nil {
+	selection := selectionFile{Branches: document.Branches}
+	decode := func(data []byte) error {
+		if tree {
+			return toml.Unmarshal(data, &document.Config)
+		}
+		return toml.Unmarshal(data, &selection)
+	}
+
+	if tree {
+		err = toml.Unmarshal(file, &document)
+	} else {
+		err = toml.Unmarshal(file, &selection)
+		document.DefaultProfile, document.Profiles = selection.DefaultProfile, selection.Profiles
+	}
+	if err != nil {
 		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
 	}
 	if profile == "" {
@@ -104,17 +133,25 @@ func Load(explicitPath, profile string) (Config, error) {
 		// Apply only the selected overrides to the populated base configuration.
 		overlay, err := toml.Marshal(values)
 		if err == nil {
-			err = toml.Unmarshal(overlay, &document.Config)
+			err = decode(overlay)
 		}
 		if err != nil {
 			return Config{}, fmt.Errorf("apply profile %q in config %q: %w", profile, path, err)
 		}
 	}
+	if !tree {
+		document.Branches = selection.Branches
+		for _, rule := range selection.GroupRules {
+			document.GroupRules = append(document.GroupRules, GroupRule{GroupMatch: rule})
+		}
+	}
 	if err := document.Config.validateGrouping(); err != nil {
 		return Config{}, fmt.Errorf("config %q: %w", path, err)
 	}
-	if err := document.Config.validateAppearance(); err != nil {
-		return Config{}, fmt.Errorf("config %q: %w", path, err)
+	if tree {
+		if err := document.Config.validateAppearance(); err != nil {
+			return Config{}, fmt.Errorf("config %q: %w", path, err)
+		}
 	}
 	return document.Config, nil
 }

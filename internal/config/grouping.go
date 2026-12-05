@@ -8,7 +8,6 @@ import (
 	"unicode"
 
 	"git-branch-grouper-plugin/internal/model"
-	"git-branch-grouper-plugin/internal/palette"
 )
 
 type BranchGrouping struct {
@@ -16,13 +15,17 @@ type BranchGrouping struct {
 	GroupOrder []string `toml:"group_order"`
 }
 
-type GroupRule struct {
+type GroupMatch struct {
 	ID       string   `toml:"id"`
-	Label    string   `toml:"label"`
-	Color    string   `toml:"color"`
 	Names    []string `toml:"names"`
 	Prefixes []string `toml:"prefixes"`
 	Globs    []string `toml:"globs"`
+}
+
+type GroupRule struct {
+	GroupMatch
+	Label string `toml:"label"`
+	Color string `toml:"color"`
 }
 
 func (cfg Config) AssignGroups(branches []model.Branch) {
@@ -71,9 +74,6 @@ func (cfg *Config) validateGrouping() error {
 			return fmt.Errorf("duplicate group rule id %q", rule.ID)
 		}
 		ids[rule.ID] = true
-		if _, err := palette.Parse(rule.Color, false); err != nil {
-			return fmt.Errorf("group rule %q: %w", rule.ID, err)
-		}
 		if len(rule.Names)+len(rule.Prefixes)+len(rule.Globs) == 0 {
 			return fmt.Errorf("group rule %q needs a name, prefix, or glob", rule.ID)
 		}

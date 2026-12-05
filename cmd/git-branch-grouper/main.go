@@ -118,7 +118,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	cfg := config.Default()
 	if !noConfig {
 		var err error
-		cfg, err = config.Load(configPath, profile)
+		if format == "tree" {
+			cfg, err = config.Load(configPath, profile)
+		} else {
+			cfg, err = config.LoadSelection(configPath, profile)
+		}
 		if err != nil {
 			return commandStatus(stderr, err)
 		}
