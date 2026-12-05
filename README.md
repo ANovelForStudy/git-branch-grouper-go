@@ -256,9 +256,18 @@ old      = "#F59E0B"
 exp      = "#F97316"
 ```
 
+#### Tree appearance
+
+In `[format]`, use `group_title = "{group}/"` for named groups and
+`group_prefix = "[{group}]"` for the default and other groups. Use
+`hide_group_headers = true` for a tree without headers. Set `max_depth`
+from 1 to 64 to control where deep paths are compacted. The default, also
+selected by 0, is 16. Indent strings can contain up to 32 characters.
+Use `branch_marker = ""` to hide the active marker.
+
 #### Color Formats
 
-Colors accept three formats:
+Colors accept named ANSI, palette indexes, and hex RGB. Use `none` to disable styling for a single element. Invalid values produce a config error.
 
 | Format | Example | Description |
 |---|---|---|

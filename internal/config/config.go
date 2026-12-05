@@ -16,9 +16,12 @@ type Main struct {
 }
 
 type Format struct {
-	GroupPrefix  string `toml:"group_prefix"`
-	Indent       string `toml:"indent"`
-	BranchMarker string `toml:"branch_marker"`
+	GroupPrefix      string `toml:"group_prefix"`
+	Indent           string `toml:"indent"`
+	BranchMarker     string `toml:"branch_marker"`
+	GroupTitle       string `toml:"group_title"`
+	HideGroupHeaders bool   `toml:"hide_group_headers"`
+	MaxDepth         int    `toml:"max_depth"`
 }
 
 type Config struct {
@@ -91,7 +94,7 @@ func Load(explicitPath, profile string) (Config, error) {
 		profile = document.DefaultProfile
 	}
 	if profile == "" {
-		return document.Config, nil
+		return document.Config, document.Config.validateAppearance()
 	}
 
 	values, found := document.Profiles[profile]
@@ -106,7 +109,7 @@ func Load(explicitPath, profile string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("apply profile %q in config %q: %w", profile, path, err)
 	}
-	return document.Config, nil
+	return document.Config, document.Config.validateAppearance()
 }
 
 func resolveConfigPath() string {
