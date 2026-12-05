@@ -22,7 +22,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var include, exclude []string
-	var repoPath, configPath, format, colorMode string
+	var repoPath, configPath, profile, format, colorMode string
 	var sparse, noColor, noConfig, debug, help, showVersion bool
 
 	flags := flag.NewFlagSet("git-branch-grouper", flag.ContinueOnError)
@@ -49,6 +49,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&showVersion, "v", false, "Shorthand for --version")
 	flags.StringVar(&repoPath, "repo", ".", "Repository path")
 	flags.StringVar(&configPath, "config", "", "Path to a TOML config file")
+	flags.Func("profile", "Select a named configuration profile", func(name string) error {
+		if name == "" {
+			return fmt.Errorf("profile name cannot be empty")
+		}
+		profile = name
+		return nil
+	})
 	flags.BoolVar(&noConfig, "no-config", false, "Use built-in defaults")
 	flags.BoolVar(&debug, "debug", false, "Show processing phases on stderr")
 	flags.StringVar(&format, "format", "tree", "Output format")
@@ -86,6 +93,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if noConfig && configPath != "" {
 		return usageError(fmt.Errorf("--no-config and --config cannot be combined"))
 	}
+	if noConfig && profile != "" {
+		return usageError(fmt.Errorf("--no-config and --profile cannot be combined"))
+	}
 	for _, paths := range [][]string{include, exclude} {
 		for _, path := range paths {
 			if strings.HasPrefix(path, "/") || strings.Contains(path, "//") || strings.ContainsAny(path, "\\\r\n\t ") {
@@ -98,7 +108,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	cfg := config.Default()
 	if !noConfig {
 		var err error
-		cfg, err = config.Load(configPath)
+		cfg, err = config.Load(configPath, profile)
 		if err != nil {
 			return commandStatus(stderr, err)
 		}
@@ -172,6 +182,7 @@ Options
       --color MODE     auto, always, or never (default auto)
   -n, --no-color       Disable colors
       --config PATH    Load configuration from a TOML file
+      --profile NAME   Select a named configuration profile
       --no-config      Use built-in defaults
       --debug          Show processing phases on stderr
   -v, --version        Print the program version

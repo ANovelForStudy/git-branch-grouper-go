@@ -86,6 +86,7 @@ git-branch-grouper [flags]
 | `--color MODE` | | `auto` (default), `always`, or `never` |
 | `--no-color` | `-n` | Disable colored output |
 | `--config` | | Path to config file |
+| `--profile NAME` | | Select a named config profile |
 | `--no-config` | | Use built-in defaults |
 | `--debug` | | Report processing phases and durations on stderr |
 | `--version` | `-v` | Print version and exit |
@@ -184,6 +185,30 @@ Config is loaded from the first path found, or explicitly via `--config`:
 4. `<binary-dir>/git-branch-grouper.toml`
 
 Rename a legacy working-directory `config.toml` to `git-branch-grouper.toml` for automatic discovery, or pass `--config config.toml`. Use `--no-config` to bypass discovery. An unreadable explicit path or invalid TOML produces an error.
+
+#### Profiles
+
+Set `default_profile` before the first TOML table to select a profile automatically.
+Use `--profile compact` to select it for one invocation. Profiles inherit top-level
+settings, merge color tables by key, and can override values with `false` or an
+empty string. Command-line overrides such as `--sparse=false` take precedence.
+An unknown profile name returns an error.
+
+```toml
+default_profile = "compact"
+
+[format]
+branch_marker = "*"
+
+[profiles.compact.main]
+sparse = false
+
+[profiles.compact.format]
+indent = "  "
+
+[profiles.compact.groups]
+feat = "#4ADE80"
+```
 
 #### Config File Reference
 

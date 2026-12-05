@@ -39,3 +39,10 @@ chore    = "#9CA3AF"
 # LEGACY & EXPERIMENTS
 old      = "#F59E0B"
 exp      = "#F97316"
+
+# Select this profile with --profile compact.
+[profiles.compact.main]
+sparse = false
+
+[profiles.compact.format]
+indent = "  "
