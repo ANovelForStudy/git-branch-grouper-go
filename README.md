@@ -8,7 +8,7 @@ A fast, colorized CLI tool that displays git branches grouped by prefix with hie
 
 ### Core Principles
 
-* **Native Git Access**: Powered by `go-git` - no external `git` binary required. Works anywhere Go compiles.
+* **Native Git Access**: Ordinary repositories use `go-git` directly. Repositories with `reftable` use a compatible installed Git.
 * **Hierarchical Branch View**: Branches like `feat/auth/login` render as a navigable tree, not a flat list.
 * **Powerful Filtering**: Include or exclude branches at any depth with slash-separated paths (`backup/v2/refactor`).
 * **Color-Coded Output**: Every group gets its own color. Supports named ANSI colors, 256-color, and hex (`#RRGGBB`) via `config.toml`.
@@ -272,6 +272,35 @@ In `[format]`, use `group_title = "{group}/"` for named groups and
 from 1 to 64 to control where deep paths are compacted. The default, also
 selected by 0, is 16. Indent strings can contain up to 32 characters.
 Use `branch_marker = ""` to hide the active marker.
+
+#### Custom branch groups
+
+Use `[branches]` to change the names in `[default]` and the order of tree
+groups. Group IDs in `group_order` appear first, in the listed order. Remaining
+groups use the standard order. Select a group in any output mode with a
+bracketed selector such as `-i "[review]"`.
+
+```toml
+[branches]
+default = ["main", "integration"]
+group_order = ["[default]", "review", "releases", "[other]"]
+
+[[group_rules]]
+id = "review"
+label = "Ready for review"
+color = "#60A5FA"
+names = ["staging"]
+prefixes = ["feat/review/"]
+
+[[group_rules]]
+id = "releases"
+globs = ["release/*"]
+```
+
+The first matching rule wins. Names match exactly, prefixes match complete
+path segments, and globs use slash-separated path matching. The rule color
+overrides `[groups]` for its group. A rule without a label uses its ID.
+The active profile can override `[branches]` and the entire rule list.
 
 #### Color Formats
 

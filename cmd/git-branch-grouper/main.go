@@ -134,7 +134,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return commandStatus(stderr, err)
 	}
 	finished()
-	finished = debugPhase(stderr, debug, "filter branches")
+	finished = debugPhase(stderr, debug, "group and filter branches")
+	cfg.AssignGroups(data)
 	data = filter.Apply(data, include, exclude)
 	finished()
 	finished = debugPhase(stderr, debug, "write output")

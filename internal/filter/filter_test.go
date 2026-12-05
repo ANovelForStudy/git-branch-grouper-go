@@ -99,7 +99,7 @@ func BenchmarkApply(b *testing.B) {
 func branchRecords(names ...string) []model.Branch {
 	branches := make([]model.Branch, 0, len(names))
 	for _, name := range names {
-		branches = append(branches, model.Branch{Name: name, Group: model.GroupFor(name)})
+		branches = append(branches, model.Branch{Name: name, Group: model.GroupFor(name, []string{"main", "master", "develop"})})
 	}
 	return branches
 }

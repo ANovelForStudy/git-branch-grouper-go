@@ -16,12 +16,12 @@ type Branch struct {
 	Group  string `json:"-"`
 }
 
-func GroupFor(name string) string {
+func GroupFor(name string, defaults []string) string {
+	if slices.Contains(defaults, name) {
+		return DefaultGroup
+	}
 	if prefix, _, grouped := strings.Cut(name, "/"); grouped {
 		return prefix
-	}
-	if slices.Contains([]string{"develop", "main", "master"}, name) {
-		return DefaultGroup
 	}
 	return OtherGroup
 }

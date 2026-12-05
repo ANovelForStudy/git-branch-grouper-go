@@ -68,24 +68,41 @@ func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bo
 		return printSimple(out, branches, marker, cfg.Format.Indent)
 	}
 
-	if err := simple("default", data.DefaultBranches); err != nil {
-		return err
+	rules := make(map[string]config.GroupRule, len(cfg.GroupRules))
+	for _, rule := range cfg.GroupRules {
+		rules[rule.ID] = rule
 	}
-	keys := make([]string, 0, len(data.MainGroups))
-	for key := range data.MainGroups {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
-		groupColor := cfg.Groups[key]
+	for _, key := range groupOrder(data, cfg.Branches.GroupOrder) {
+		switch key {
+		case model.DefaultGroup:
+			if err := simple("default", data.DefaultBranches); err != nil {
+				return err
+			}
+			continue
+		case model.OtherGroup:
+			if err := simple("other", data.OtherBranches); err != nil {
+				return err
+			}
+			continue
+		}
+
+		rule := rules[key]
+		groupColor := rule.Color
+		if groupColor == "" {
+			groupColor = cfg.Groups[key]
+		}
 		if groupColor == "" {
 			groupColor = "cyan"
+		}
+		label := rule.Label
+		if label == "" {
+			label = key
 		}
 		if err := separate(); err != nil {
 			return err
 		}
 		if !cfg.Format.HideGroupHeaders {
-			title := strings.ReplaceAll(cfg.Format.GroupTitle, "{group}", key)
+			title := strings.ReplaceAll(cfg.Format.GroupTitle, "{group}", label)
 			if _, err := fmt.Fprintln(out, paint(groupColor).Sprint(terminalText(title))); err != nil {
 				return err
 			}
@@ -96,9 +113,6 @@ func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bo
 				return err
 			}
 		}
-	}
-	if err := simple("other", data.OtherBranches); err != nil {
-		return err
 	}
 	return out.Flush()
 }

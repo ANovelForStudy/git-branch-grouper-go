@@ -1,3 +1,13 @@
+[branches]
+default = ["develop", "main", "master"]
+group_order = ["[default]"]
+
+# [[group_rules]]
+# id = "review"
+# label = "Ready for review"
+# prefixes = ["feat/review"]
+# color = "hi-cyan"
+
 [main]
 sparse = false
 

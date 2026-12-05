@@ -25,10 +25,12 @@ type Format struct {
 }
 
 type Config struct {
-	Main   Main              `toml:"main"`
-	Colors map[string]string `toml:"colors"`
-	Groups map[string]string `toml:"groups"`
-	Format Format            `toml:"format"`
+	Main       Main              `toml:"main"`
+	Colors     map[string]string `toml:"colors"`
+	Groups     map[string]string `toml:"groups"`
+	Format     Format            `toml:"format"`
+	Branches   BranchGrouping    `toml:"branches"`
+	GroupRules []GroupRule       `toml:"group_rules"`
 }
 
 type configFile struct {
@@ -60,6 +62,7 @@ func Default() Config {
 			"old":      "#F59E0B",
 			"exp":      "#F97316",
 		},
+		Branches: BranchGrouping{Default: []string{"develop", "main", "master"}},
 		Format: Format{
 			GroupPrefix:  "[{group}]",
 			Indent:       "    ",
@@ -93,23 +96,27 @@ func Load(explicitPath, profile string) (Config, error) {
 	if profile == "" {
 		profile = document.DefaultProfile
 	}
-	if profile == "" {
-		return document.Config, document.Config.validateAppearance()
+	if profile != "" {
+		values, found := document.Profiles[profile]
+		if !found {
+			return Config{}, fmt.Errorf("profile %q not found in config %q", profile, path)
+		}
+		// Apply only the selected overrides to the populated base configuration.
+		overlay, err := toml.Marshal(values)
+		if err == nil {
+			err = toml.Unmarshal(overlay, &document.Config)
+		}
+		if err != nil {
+			return Config{}, fmt.Errorf("apply profile %q in config %q: %w", profile, path, err)
+		}
 	}
-
-	values, found := document.Profiles[profile]
-	if !found {
-		return Config{}, fmt.Errorf("profile %q not found in config %q", profile, path)
+	if err := document.Config.validateGrouping(); err != nil {
+		return Config{}, fmt.Errorf("config %q: %w", path, err)
 	}
-	// Apply only the selected overrides to the populated base configuration.
-	overlay, err := toml.Marshal(values)
-	if err == nil {
-		err = toml.Unmarshal(overlay, &document.Config)
+	if err := document.Config.validateAppearance(); err != nil {
+		return Config{}, fmt.Errorf("config %q: %w", path, err)
 	}
-	if err != nil {
-		return Config{}, fmt.Errorf("apply profile %q in config %q: %w", profile, path, err)
-	}
-	return document.Config, document.Config.validateAppearance()
+	return document.Config, nil
 }
 
 func resolveConfigPath() string {
