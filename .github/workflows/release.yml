@@ -14,8 +14,13 @@ jobs:
     permissions:
       contents: read
 
+  smoke:
+    uses: ./.github/workflows/release-smoke.yml
+    permissions:
+      contents: read
+
   release:
-    needs: ci
+    needs: [ci, smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
