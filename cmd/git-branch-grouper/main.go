@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"time"
 
 	"git-branch-grouper-plugin/internal/config"
 	"git-branch-grouper-plugin/internal/display"
@@ -21,7 +23,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	var include, exclude []string
 	var repoPath, configPath, format, colorMode string
-	var sparse, noColor, help, showVersion bool
+	var sparse, noColor, noConfig, debug, help, showVersion bool
 
 	flags := flag.NewFlagSet("git-branch-grouper", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -47,6 +49,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&showVersion, "v", false, "Shorthand for --version")
 	flags.StringVar(&repoPath, "repo", ".", "Repository path")
 	flags.StringVar(&configPath, "config", "", "Path to a TOML config file")
+	flags.BoolVar(&noConfig, "no-config", false, "Use built-in defaults")
+	flags.BoolVar(&debug, "debug", false, "Show processing phases on stderr")
 	flags.StringVar(&format, "format", "tree", "Output format")
 	flags.StringVar(&colorMode, "color", "auto", "Color policy")
 
@@ -79,25 +83,50 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return usageError(fmt.Errorf("invalid --color value %q", colorMode))
 	}
 
-	cfg, err := config.Load(configPath)
-	if err != nil {
-		return commandStatus(stderr, err)
+	if noConfig && configPath != "" {
+		return usageError(fmt.Errorf("--no-config and --config cannot be combined"))
 	}
+	for _, paths := range [][]string{include, exclude} {
+		for _, path := range paths {
+			if strings.HasPrefix(path, "/") || strings.Contains(path, "//") || strings.ContainsAny(path, "\\\r\n\t ") {
+				return usageError(fmt.Errorf("invalid branch filter %q", path))
+			}
+		}
+	}
+
+	finished := debugPhase(stderr, debug, "load config")
+	cfg := config.Default()
+	if !noConfig {
+		var err error
+		cfg, err = config.Load(configPath)
+		if err != nil {
+			return commandStatus(stderr, err)
+		}
+	}
+	finished()
 	flags.Visit(func(f *flag.Flag) {
 		if f.Name == "sparse" || f.Name == "s" {
 			cfg.Main.Sparse = sparse
 		}
 	})
 
+	finished = debugPhase(stderr, debug, "open repository")
 	repo, err := git.OpenRepo(repoPath)
 	if err != nil {
 		return commandStatus(stderr, err)
 	}
+	finished()
+	finished = debugPhase(stderr, debug, "read branches")
 	data, err := git.CollectBranches(repo)
 	if err != nil {
 		return commandStatus(stderr, err)
 	}
+	finished()
+	finished = debugPhase(stderr, debug, "filter branches")
 	data = filter.Apply(data, include, exclude)
+	finished()
+	finished = debugPhase(stderr, debug, "write output")
+	defer finished()
 
 	if format != "tree" {
 		return commandStatus(stderr, display.PrintList(stdout, data, format == "json"))
@@ -108,6 +137,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	colored, restore := display.PrepareTerminal(stdout, colorMode)
 	defer restore()
 	return commandStatus(stderr, display.PrintTree(stdout, data, cfg, colored))
+}
+
+func debugPhase(stderr io.Writer, enabled bool, name string) func() {
+	if !enabled {
+		return func() {}
+	}
+	started := time.Now()
+	fmt.Fprintf(stderr, "debug: starting %s\n", name)
+	return func() {
+		fmt.Fprintf(stderr, "debug: finished %s (%s)\n", name, time.Since(started).Round(time.Microsecond))
+	}
 }
 
 func commandStatus(stderr io.Writer, err error) int {
@@ -132,6 +172,8 @@ Options
       --color MODE     auto, always, or never (default auto)
   -n, --no-color       Disable colors
       --config PATH    Load configuration from a TOML file
+      --no-config      Use built-in defaults
+      --debug          Show processing phases on stderr
   -v, --version        Print the program version
   -h, --help           Show this help
 

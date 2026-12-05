@@ -17,6 +17,9 @@ func ParsePrefixList(raw string) []string {
 			rest, more = remainder, found
 		}
 		if item = strings.Trim(item, " \t\r\n"); item != "" {
+			if item != "/" && !strings.HasSuffix(item, "//") {
+				item = strings.TrimSuffix(item, "/")
+			}
 			result = append(result, item)
 		}
 		raw = rest

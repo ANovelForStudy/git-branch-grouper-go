@@ -86,6 +86,8 @@ git-branch-grouper [flags]
 | `--color MODE` | | `auto` (default), `always`, or `never` |
 | `--no-color` | `-n` | Disable colored output |
 | `--config` | | Path to config file |
+| `--no-config` | | Use built-in defaults |
+| `--debug` | | Report processing phases and durations on stderr |
 | `--version` | `-v` | Print version and exit |
 | `--help` | `-h` | Show help message |
 
@@ -102,7 +104,7 @@ Filters are case-sensitive and match complete path segments. An inclusion such a
 `-i "[default]"` for `main`, `master`, and `develop` together, or
 `-i "[other]"` for all remaining branches without a slash. An unqualified name
 can select both a branch with that exact name and a subtree rooted at that name.
-Escape a literal comma in a branch name as `\,` in a quoted filter argument.
+A trailing slash is optional in subtree filters. Escape a literal comma in a branch name as `\,` in a quoted filter argument.
 
 Multiple inclusions are combined, and exclusions are then applied to the result.
 For example, `-i feat -i "[default]" -e feat/legacy -e master` keeps the selected
@@ -176,12 +178,12 @@ NO_COLOR=1 git-branch-grouper
 
 Config is loaded from the first path found, or explicitly via `--config`:
 
-1. `./config.toml` (current directory)
+1. `./git-branch-grouper.toml` (current directory)
 2. `$XDG_CONFIG_HOME/git-branch-grouper/config.toml`
-3. `~/.config/git-branch-grouper/config.toml`
-4. `<binary-dir>/config.toml`
+3. The OS user configuration directory, then `~/.config/git-branch-grouper/config.toml`
+4. `<binary-dir>/git-branch-grouper.toml`
 
-An unreadable explicit path or invalid TOML produces an error.
+Rename a legacy working-directory `config.toml` to `git-branch-grouper.toml` for automatic discovery, or pass `--config config.toml`. Use `--no-config` to bypass discovery. An unreadable explicit path or invalid TOML produces an error.
 
 #### Config File Reference
 
@@ -264,7 +266,7 @@ Named ANSI colors: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`,
 │       ├── display.go               # Terminal output and color rendering
 │       ├── list.go                  # Plain and JSON output
 │       └── display_test.go          # Display unit tests
-├── config.toml                      # Default color and group configuration
+├── git-branch-grouper.toml                      # Default color and group configuration
 ├── justfile                         # Development recipes (build, test, lint, release)
 ├── go.mod
 └── go.sum
