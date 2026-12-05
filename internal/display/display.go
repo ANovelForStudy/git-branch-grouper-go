@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,7 +42,7 @@ func PrintTree(w io.Writer, data model.BranchData, cfg config.Config, colored bo
 		}
 		return nil
 	}
-	simple := func(group string, branches []string) error {
+	simple := func(group string, branches []model.Branch) error {
 		if len(branches) == 0 {
 			return nil
 		}
@@ -145,18 +146,15 @@ func printCompactBranches(out *bufio.Writer, node *model.Node, prefix []byte, in
 	return nil
 }
 
-func printSimple(out *bufio.Writer, branches []string, marker, indent string) error {
-	names := slices.Clone(branches)
-	slices.SortFunc(names, func(a, b string) int {
-		return strings.Compare(strings.TrimPrefix(a, "* "), strings.TrimPrefix(b, "* "))
-	})
-	for _, text := range names {
-		name, active := strings.CutPrefix(text, "* ")
+func printSimple(out *bufio.Writer, branches []model.Branch, marker, indent string) error {
+	ordered := slices.Clone(branches)
+	slices.SortFunc(ordered, func(a, b model.Branch) int { return strings.Compare(a.Name, b.Name) })
+	for _, branch := range ordered {
 		prefix := indent
-		if active {
+		if branch.Active {
 			prefix += marker
 		}
-		if _, err := fmt.Fprintln(out, prefix+terminalText(name)); err != nil {
+		if _, err := fmt.Fprintln(out, prefix+terminalText(branch.Name)); err != nil {
 			return err
 		}
 	}
@@ -164,9 +162,7 @@ func printSimple(out *bufio.Writer, branches []string, marker, indent string) er
 }
 
 func sortedKeys(node *model.Node) []string {
-	keys := slices.Clone(node.SubKeys)
-	slices.Sort(keys)
-	return keys
+	return slices.Sorted(maps.Keys(node.Children))
 }
 
 func terminalText(name string) string {

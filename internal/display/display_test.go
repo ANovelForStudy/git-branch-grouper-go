@@ -17,7 +17,6 @@ func makeNode(name string, isActive bool, children ...*model.Node) *model.Node {
 	n.IsBranch = len(children) == 0
 	for _, c := range children {
 		n.Children[c.Name] = c
-		n.SubKeys = append(n.SubKeys, c.Name)
 	}
 	return n
 }
@@ -107,8 +106,8 @@ func TestPrintResultsWithHexColor(t *testing.T) {
 		MainGroups: map[string]*model.Node{
 			"feat": makeNode("feat", false, makeNode("auth", false)),
 		},
-		DefaultBranches: []string{},
-		OtherBranches:   []string{},
+		DefaultBranches: []model.Branch{},
+		OtherBranches:   []model.Branch{},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -130,8 +129,8 @@ func TestPrintResultsWith256Color(t *testing.T) {
 		MainGroups: map[string]*model.Node{
 			"fix": makeNode("fix", false, makeNode("bug", false)),
 		},
-		DefaultBranches: []string{},
-		OtherBranches:   []string{},
+		DefaultBranches: []model.Branch{},
+		OtherBranches:   []model.Branch{},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -153,8 +152,8 @@ func TestPrintResultsDefaultFormat(t *testing.T) {
 				makeNode("signup", false),
 			),
 		},
-		DefaultBranches: []string{"main", "* develop"},
-		OtherBranches:   []string{"random-branch"},
+		DefaultBranches: []model.Branch{{Name: "main"}, {Name: "develop", Active: true}},
+		OtherBranches:   []model.Branch{{Name: "random-branch"}},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -188,8 +187,8 @@ func TestPrintResultsGroupPrefixOnlyForSpecialGroups(t *testing.T) {
 		MainGroups: map[string]*model.Node{
 			"fix": makeNode("fix", false, makeNode("bug", false)),
 		},
-		DefaultBranches: []string{"main"},
-		OtherBranches:   []string{"random-branch"},
+		DefaultBranches: []model.Branch{{Name: "main"}},
+		OtherBranches:   []model.Branch{{Name: "random-branch"}},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -220,8 +219,8 @@ func TestPrintResultsCustomIndent(t *testing.T) {
 		MainGroups: map[string]*model.Node{
 			"feat": makeNode("feat", false, makeNode("auth", false)),
 		},
-		DefaultBranches: []string{},
-		OtherBranches:   []string{},
+		DefaultBranches: []model.Branch{},
+		OtherBranches:   []model.Branch{},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -241,8 +240,8 @@ func TestPrintResultsCustomMarker(t *testing.T) {
 
 	data := model.BranchData{
 		MainGroups:      map[string]*model.Node{},
-		DefaultBranches: []string{"* main"},
-		OtherBranches:   []string{},
+		DefaultBranches: []model.Branch{{Name: "main", Active: true}},
+		OtherBranches:   []model.Branch{},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -265,8 +264,8 @@ func TestPrintResultsNoBlankLinesWithoutSparse(t *testing.T) {
 			"feat": makeNode("feat", false, makeNode("auth", false)),
 			"fix":  makeNode("fix", false, makeNode("bug", false)),
 		},
-		DefaultBranches: []string{"main"},
-		OtherBranches:   []string{"misc"},
+		DefaultBranches: []model.Branch{{Name: "main"}},
+		OtherBranches:   []model.Branch{{Name: "misc"}},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -298,8 +297,8 @@ func TestPrintResultsBlankLinesWithSparse(t *testing.T) {
 			"feat": makeNode("feat", false, makeNode("auth", false)),
 			"fix":  makeNode("fix", false, makeNode("bug", false)),
 		},
-		DefaultBranches: []string{"main"},
-		OtherBranches:   []string{"misc"},
+		DefaultBranches: []model.Branch{{Name: "main"}},
+		OtherBranches:   []model.Branch{{Name: "misc"}},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -330,8 +329,8 @@ func TestPrintResultsNoColorMode(t *testing.T) {
 		MainGroups: map[string]*model.Node{
 			"feat": makeNode("feat", false, makeNode("auth", true)),
 		},
-		DefaultBranches: []string{"main"},
-		OtherBranches:   []string{"misc"},
+		DefaultBranches: []model.Branch{{Name: "main"}},
+		OtherBranches:   []model.Branch{{Name: "misc"}},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -359,8 +358,8 @@ func TestPrintResultsEmptyOtherGroupHidden(t *testing.T) {
 		MainGroups: map[string]*model.Node{
 			"feat": makeNode("feat", false, makeNode("auth", false)),
 		},
-		DefaultBranches: []string{"main"},
-		OtherBranches:   []string{},
+		DefaultBranches: []model.Branch{{Name: "main"}},
+		OtherBranches:   []model.Branch{},
 	}
 
 	output := capture(func(w io.Writer) {
@@ -412,7 +411,7 @@ func TestPrintTreeCompactsDeepBranchPaths(t *testing.T) {
 
 func TestPrintTreeReturnsWriterError(t *testing.T) {
 	writeError := errors.New("terminal closed")
-	data := model.BranchData{OtherBranches: []string{strings.Repeat("branch", 1024)}}
+	data := model.BranchData{OtherBranches: []model.Branch{{Name: "branch"}}}
 	if err := PrintTree(testErrorWriter{writeError}, data, defaultConfig(), false); !errors.Is(err, writeError) {
 		t.Fatalf("PrintTree error = %v, want %v", err, writeError)
 	}

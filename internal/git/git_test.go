@@ -1,7 +1,7 @@
 package git
 
 import (
-	"slices"
+	"maps"
 	"testing"
 
 	gogit "github.com/go-git/go-git/v6"
@@ -15,7 +15,7 @@ func TestCollectBranches_HEADStatesAndExactBranchNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := CollectBranches(repo)
-	if err != nil || len(data.MainGroups)+len(data.DefaultBranches)+len(data.OtherBranches) != 0 {
+	if err != nil || len(data) != 0 {
 		t.Fatalf("unborn HEAD: got %+v, err %v", data, err)
 	}
 
@@ -37,12 +37,13 @@ func TestCollectBranches_HEADStatesAndExactBranchNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	group := data.MainGroups["feat"]
-	if group == nil || group.Children["with\u00a0space"] == nil || !group.Children["with\u00a0space"].IsActive || group.Children["@"] == nil {
-		t.Fatalf("expected exact branch names and active branch, got %+v", group)
+	got := make(map[string]bool)
+	for _, branch := range data {
+		got[branch.Name] = branch.Active
 	}
-	if !slices.Equal(data.DefaultBranches, []string{"main"}) {
-		t.Fatalf("expected main as an inactive default branch, got %v", data.DefaultBranches)
+	want := map[string]bool{"feat/with\u00a0space": true, "feat/@": false, "main": false}
+	if !maps.Equal(got, want) {
+		t.Fatalf("branches = %v, want %v", got, want)
 	}
 
 	if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.HEAD, hash)); err != nil {
@@ -52,7 +53,9 @@ func TestCollectBranches_HEADStatesAndExactBranchNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data.MainGroups["feat"].Children["with\u00a0space"].IsActive {
-		t.Fatal("detached HEAD should not mark a branch active")
+	for _, branch := range data {
+		if branch.Active {
+			t.Fatal("detached HEAD should not mark a branch active")
+		}
 	}
 }

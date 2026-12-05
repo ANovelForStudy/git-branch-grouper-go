@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,24 +157,22 @@ func assertBranchData(t *testing.T, path string, defaults []string, name string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(data.DefaultBranches, defaults) || len(data.OtherBranches) != 0 {
-		t.Fatalf("unexpected branch data: %+v", data)
+	expected := make(map[string]bool)
+	for _, entry := range defaults {
+		branch, isActive := strings.CutPrefix(entry, "* ")
+		expected[branch] = isActive
 	}
-	if name == "" {
-		if len(data.MainGroups) != 0 {
-			t.Fatalf("expected an empty repository, got %+v", data)
+	if name != "" {
+		expected[name] = active
+	}
+	if len(data) != len(expected) {
+		t.Fatalf("branches = %+v, want %v", data, expected)
+	}
+	for _, branch := range data {
+		if want, ok := expected[branch.Name]; !ok || want != branch.Active {
+			t.Fatalf("unexpected branch %+v, expected %v", branch, expected)
 		}
-		return
-	}
-
-	group, leaf, _ := strings.Cut(name, "/")
-	node := data.MainGroups[group]
-	if len(data.MainGroups) != 1 || node == nil || len(node.Children) != 1 {
-		t.Fatalf("expected only group %q, got %+v", group, data)
-	}
-	branch := node.Children[leaf]
-	if branch == nil || !branch.IsBranch || branch.IsActive != active {
-		t.Fatalf("expected branch %q (active=%t), got %+v", name, active, branch)
+		delete(expected, branch.Name)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"git-branch-grouper-plugin/internal/display"
 	"git-branch-grouper-plugin/internal/filter"
 	"git-branch-grouper-plugin/internal/git"
+	"git-branch-grouper-plugin/internal/model"
 )
 
 var version = "dev"
@@ -146,7 +147,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	colored, restore := display.PrepareTerminal(stdout, colorMode)
 	defer restore()
-	return commandStatus(stderr, display.PrintTree(stdout, data, cfg, colored))
+	return commandStatus(stderr, display.PrintTree(stdout, model.BuildTree(data), cfg, colored))
 }
 
 func debugPhase(stderr io.Writer, enabled bool, name string) func() {
