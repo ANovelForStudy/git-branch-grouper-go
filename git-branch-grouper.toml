@@ -45,4 +45,5 @@ exp      = "#F97316"
 sparse = false
 
 [profiles.compact.format]
-indent = "  "
+indent = " "
+max_depth = 3
