@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+bash .githooks/check-format
+go mod tidy -diff
+go vet -mod=readonly ./...
+go test -mod=readonly -count=1 -timeout 90s ./...

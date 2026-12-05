@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="${1:-all}"
+unformatted=0
+while IFS= read -r -d '' file; do
+    if [[ "$mode" == staged ]]; then
+        result=$(git show ":$file" | gofmt -l)
+    else
+        result=$(gofmt -l "$file")
+    fi
+    if [[ -n "$result" ]]; then
+        printf 'Run gofmt on %s\n' "$file" >&2
+        unformatted=1
+    fi
+done < <(
+    if [[ "$mode" == staged ]]; then
+        git diff --cached --name-only --diff-filter=ACMR -z -- '*.go'
+    else
+        git ls-files -z -- '*.go'
+    fi
+)
+exit "$unformatted"
