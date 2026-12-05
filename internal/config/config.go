@@ -9,6 +9,7 @@ import (
 )
 
 const appName = "git-branch-grouper"
+const projectConfig = appName + ".toml"
 
 type Main struct {
 	Sparse bool `toml:"sparse"`
@@ -27,8 +28,8 @@ type Config struct {
 	Format Format            `toml:"format"`
 }
 
-func Load(explicitPath string) (Config, error) {
-	cfg := Config{
+func Default() Config {
+	return Config{
 		Colors: map[string]string{
 			"default":     "#FF3333",
 			"other":       "#FBBF24",
@@ -57,6 +58,10 @@ func Load(explicitPath string) (Config, error) {
 		},
 	}
 
+}
+
+func Load(explicitPath string) (Config, error) {
+	cfg := Default()
 	path := explicitPath
 	if path == "" {
 		path = resolveConfigPath()
@@ -76,12 +81,18 @@ func Load(explicitPath string) (Config, error) {
 }
 
 func resolveConfigPath() string {
-	if p := filepath.Join(".", "config.toml"); fileExists(p) {
+	if p := filepath.Join(".", projectConfig); fileExists(p) {
 		return p
 	}
 
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		if p := filepath.Join(xdg, appName, "config.toml"); fileExists(p) {
+			return p
+		}
+	}
+
+	if dir, err := os.UserConfigDir(); err == nil {
+		if p := filepath.Join(dir, appName, "config.toml"); fileExists(p) {
 			return p
 		}
 	}
@@ -93,10 +104,10 @@ func resolveConfigPath() string {
 	}
 
 	if execPath, err := os.Executable(); err == nil {
-		return filepath.Join(filepath.Dir(execPath), "config.toml")
+		return filepath.Join(filepath.Dir(execPath), projectConfig)
 	}
 
-	return filepath.Join(".", "config.toml")
+	return filepath.Join(".", projectConfig)
 }
 
 func fileExists(path string) bool {
