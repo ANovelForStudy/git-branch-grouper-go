@@ -2,6 +2,7 @@ package display
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -378,3 +379,45 @@ func TestPrintResultsEmptyOtherGroupHidden(t *testing.T) {
 		t.Error("expected feat/ header")
 	}
 }
+
+func TestPrintTreeCompactsDeepBranchPaths(t *testing.T) {
+	const depth = 1024
+	tip := makeNode("level", false, makeNode("beta", false), makeNode("alpha", true))
+	for range depth - 1 {
+		tip = makeNode("level", false, tip)
+	}
+	root := makeNode("deep", false, tip)
+	data := model.BranchData{MainGroups: map[string]*model.Node{"deep": root}}
+
+	output := capture(func(w io.Writer) {
+		if err := PrintTree(w, data, defaultConfig(), false); err != nil {
+			t.Fatal(err)
+		}
+	})
+	lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
+	if got, want := len(lines), maxTreeDepth+2; got != want {
+		t.Fatalf("printed %d lines, want %d", got, want)
+	}
+	bound := 2*depth*len("level/") + 1024
+	if len(output) > bound {
+		t.Fatalf("printed %d bytes, want at most %d", len(output), bound)
+	}
+	indent := strings.Repeat("    ", maxTreeDepth)
+	tail := strings.Repeat("level/", depth-maxTreeDepth+1)
+	if lines[maxTreeDepth] != indent+"* "+tail+"alpha" ||
+		lines[maxTreeDepth+1] != indent+tail+"beta" {
+		t.Fatal("compact lines did not preserve both paths, ordering, indentation, and the active marker")
+	}
+}
+
+func TestPrintTreeReturnsWriterError(t *testing.T) {
+	writeError := errors.New("terminal closed")
+	data := model.BranchData{OtherBranches: []string{strings.Repeat("branch", 1024)}}
+	if err := PrintTree(testErrorWriter{writeError}, data, defaultConfig(), false); !errors.Is(err, writeError) {
+		t.Fatalf("PrintTree error = %v, want %v", err, writeError)
+	}
+}
+
+type testErrorWriter struct{ err error }
+
+func (w testErrorWriter) Write([]byte) (int, error) { return 0, w.err }
